@@ -116,3 +116,96 @@ describe('AdEditorComponent: locked ads', () => {
     expect(el.querySelector('[data-testid="locked-ad-note"]')).toBeNull();
   });
 });
+
+describe('AdEditorComponent: Save Draft requires artwork (#47)', () => {
+  let auth: FakeAuth;
+  let service: AdBookService;
+  let adId: string | null;
+
+  function render() {
+    const fixture = TestBed.createComponent(AdEditorComponent);
+    fixture.detectChanges();
+    return { fixture, editor: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
+  }
+
+  /** A file chosen in the Upload Artwork input, as `onFileSelected` receives it. */
+  function fileEvent(name = 'art.png', type = 'image/png'): Event {
+    const file = new File(['png-bytes'], name, { type });
+    return { target: { files: [file] } } as unknown as Event;
+  }
+
+  const alerts = (el: HTMLElement, kind: string) =>
+    Array.from(el.querySelectorAll(`.alert-${kind}`)).map((a) => a.textContent ?? '');
+
+  beforeEach(() => {
+    localStorage.clear();
+    adId = null;
+    auth = new FakeAuth();
+    TestBed.configureTestingModule({
+      imports: [AdEditorComponent],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: auth },
+        { provide: AdminService, useValue: { users: signal<UserProfile[]>([]) } },
+        { provide: DocumentConverterService, useValue: {} },
+        {
+          provide: ActivatedRoute,
+          useFactory: () => ({ snapshot: { paramMap: convertToParamMap(adId ? { adId } : {}) } }),
+        },
+      ],
+    });
+    service = TestBed.inject(AdBookService);
+    auth.signInAs('alice');
+  });
+
+  it('does not save a new draft without artwork and shows an error instead of "Draft saved."', async () => {
+    const { fixture, editor, el } = render();
+    editor.title = 'Title only';
+    const saved = await editor.saveDraft();
+    fixture.detectChanges();
+    expect(saved).toBeNull();
+    expect(editor.errorMsg()).toBe('Please upload artwork before saving.');
+    expect(editor.notice()).toBeNull();
+    expect(alerts(el, 'danger').join(' ')).toContain('Please upload artwork before saving.');
+    expect(alerts(el, 'success')).toEqual([]);
+    expect(service.ads().length).toBe(0);
+  });
+
+  it('does not save a draft when Submit for Approval is clicked without artwork', async () => {
+    const { editor } = render();
+    editor.title = 'Title only';
+    await editor.saveAndSubmit();
+    expect(editor.errorMsg()).toBe('Please upload artwork before saving.');
+    expect(service.ads().length).toBe(0);
+  });
+
+  it('saves a new draft once artwork is chosen', async () => {
+    const { editor } = render();
+    editor.title = 'With art';
+    await editor.onFileSelected(fileEvent());
+    const saved = await editor.saveDraft();
+    expect(saved).not.toBeNull();
+    expect(editor.errorMsg()).toBeNull();
+    expect(editor.notice()).toBe('Draft saved.');
+    expect(service.ads().length).toBe(1);
+    expect(service.ads()[0].imageUrl).toMatch(/^data:/);
+  });
+
+  it('saves changes to an existing draft that already has artwork without choosing a new file', async () => {
+    const existing = await service.createAd({
+      title: 'Old title',
+      sizeId: 'full',
+      imageUrl: 'data:image/png;base64,AAAA',
+      imageName: 'art.png',
+      fit: 'cover',
+      position: { x: 50, y: 50 },
+    });
+    adId = existing.id;
+    const { editor } = render();
+    editor.title = 'New title';
+    const saved = await editor.saveDraft();
+    expect(saved?.title).toBe('New title');
+    expect(editor.errorMsg()).toBeNull();
+    expect(editor.notice()).toBe('Draft saved.');
+  });
+});
