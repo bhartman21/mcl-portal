@@ -4,7 +4,20 @@
  * Ad Book rule must still hold when Firestore + Storage are the source of truth.
  */
 import { assertFails, assertSucceeds, RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { deleteDoc, deleteField, doc, Firestore, getDoc, increment, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  Firestore,
+  getDoc,
+  getDocs,
+  increment,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
 import { getBytes, ref } from 'firebase/storage';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -85,6 +98,25 @@ async function bookDoc(id: string): Promise<Record<string, unknown>> {
     data = (await getDoc(doc(ctx.firestore(), 'adBooks', id))).data() ?? {};
   });
   return data;
+}
+
+async function getAd(id: string): Promise<Record<string, unknown>> {
+  let data: Record<string, unknown> = {};
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    data = (await getDoc(doc(ctx.firestore(), 'ads', id))).data() ?? {};
+  });
+  return data;
+}
+const adDoc2 = getAd;
+
+/** An approved ad written directly (rules off), owned by owner. */
+async function seedApprovedAd(id: string, owner: string): Promise<void> {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'ads', id), {
+      title: id, sizeId: 'full', status: 'approved', createdBy: owner, createdByType: 'member',
+      imagePath: 'ad-images/' + owner + '/' + id + '/1-art.png', submissionCount: 1, reviewedBy: 'admin2',
+    });
+  });
 }
 
 /** The ad as the app sees it (the batches only read a few fields). */
@@ -288,7 +320,7 @@ describe('#4 books: placement, locking, and undo', () => {
     await assertSucceeds(unplaceAdBatch(db('approver2'), { id: 'b1', adIds: [AD] }, AD, 'approver').commit());
   });
 
-  it('#43: an admin who self-approved their own ad cannot place it; another approver can', async () => {
+  it('#43: an admin who self-approved their own ad cannot place it without an audit; another approver can', async () => {
     await newBook('b1');
     await assertSucceeds(create('admin'));
     await assertSucceeds(submit('admin', 1));
@@ -417,6 +449,276 @@ describe('#4 books: placement, locking, and undo', () => {
     await assertSucceeds(reject('approver'));
     await assertSucceeds(undoReviewBatch(db('natAdmin'), await ad(), actor('natAdmin'), 'Rejected by mistake').batch.commit());
     expect(await adDoc()).toMatchObject({ status: 'submitted', submissionCount: 1 });
+  });
+});
+
+
+describe('OQ #23: admins place, move, and remove their own approved ad (audited)', () => {
+  const OWN = 'own';
+  const BOOK = 'b1';
+
+  async function newBook(id = BOOK): Promise<void> {
+    await assertSucceeds(createBookBatch(db('approver'), id, actor('approver'), { title: 'Convention', eventName: 'DoF' }).commit());
+  }
+
+  /** An approved ad (rules off) owned by uid, with no lastAuditId. */
+  async function seedOwnApproved(id: string, owner: string): Promise<void> {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'ads', id), {
+        title: id, sizeId: 'full', status: 'approved', createdBy: owner, createdByType: 'member',
+        imagePath: 'ad-images/' + owner + '/' + id + '/1-art.png', submissionCount: 1, reviewedBy: 'admin2',
+      });
+    });
+  }
+
+  async function audits(): Promise<Record<string, unknown>[]> {
+    const out: Record<string, unknown>[] = [];
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const snap = await getDocs(collection(ctx.firestore(), 'audits'));
+      snap.forEach((d) => out.push({ id: d.id, ...d.data() }));
+    });
+    return out;
+  }
+
+  /** A placeOwnAd/removeOwnAd batch built by hand so a test can forge parts of it. */
+  function rawOwnAction(
+    uid: string,
+    kind: 'place' | 'remove',
+    opts: { auditId?: string; audit?: Record<string, unknown> | null; adExtra?: Record<string, unknown>; adIds?: string[] } = {}
+  ) {
+    const fs = db(uid);
+    const auditRef = doc(collection(fs, 'audits'));
+    const lastAuditId = opts.auditId ?? auditRef.id;
+    const b = writeBatch(fs);
+    const ids = opts.adIds ?? (kind === 'place' ? [OWN] : []);
+    b.update(doc(fs, 'adBooks', BOOK), { adIds: ids, ['ownerCounts.' + uid]: increment(kind === 'place' ? 1 : -1) });
+    b.update(doc(fs, 'ads', OWN), {
+      bookId: kind === 'place' ? BOOK : deleteField(),
+      lastAuditId,
+      ...opts.adExtra,
+    });
+    if (opts.audit !== null) {
+      b.set(auditRef, {
+        entityType: 'ad', entityId: OWN, action: kind === 'place' ? 'placeOwnAd' : 'removeOwnAd',
+        actorUid: uid, actorName: uid, at: serverTimestamp(), bookId: BOOK, ...opts.audit,
+      });
+    }
+    return b;
+  }
+
+  it('an admin places their own approved ad: allowed with the audit doc, and the audit is written', async () => {
+    await newBook();
+    await seedOwnApproved(OWN, 'admin');
+    await assertSucceeds(placeAdBatch(db('admin'), { id: BOOK, adIds: [] }, OWN, 'admin', actor('admin')).commit());
+    expect(await bookDoc(BOOK)).toMatchObject({ adIds: [OWN], ownerCounts: { admin: 1 } });
+    const ad = await getAd(OWN);
+    expect(ad).toMatchObject({ bookId: BOOK });
+    const log = await audits();
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({
+      id: ad['lastAuditId'], entityType: 'ad', entityId: OWN, action: 'placeOwnAd', actorUid: 'admin', bookId: BOOK,
+    });
+  });
+
+  it('department, national, and site admins can all place their own ad', async () => {
+    await newBook();
+    for (const [i, uid] of ['admin', 'natAdmin', 'siteAdmin'].entries()) {
+      await seedOwnApproved('own-' + uid, uid);
+      const book = await bookDoc(BOOK);
+      await assertSucceeds(
+        placeAdBatch(db(uid), { id: BOOK, adIds: book['adIds'] as string[] }, 'own-' + uid, uid, actor(uid)).commit()
+      );
+      expect((await bookDoc(BOOK))['adIds']).toHaveLength(i + 1);
+    }
+  });
+
+  it('an admin is denied placing their own ad without the audit doc, or with a wrong or forged one', async () => {
+    await newBook();
+    await seedOwnApproved(OWN, 'admin');
+    // No audit at all (the app's non-audited batch).
+    await assertFails(placeAdBatch(db('admin'), { id: BOOK, adIds: [] }, OWN, 'admin').commit());
+    // lastAuditId points at a doc that is not created in the batch.
+    await assertFails(rawOwnAction('admin', 'place', { audit: null }).commit());
+    // Wrong action, wrong book, wrong actor, wrong entity, reused id.
+    await assertFails(rawOwnAction('admin', 'place', { audit: { action: 'removeOwnAd' } }).commit());
+    await assertFails(rawOwnAction('admin', 'place', { audit: { bookId: 'other' } }).commit());
+    await assertFails(rawOwnAction('admin', 'place', { audit: { actorUid: 'admin2' } }).commit());
+    await assertFails(rawOwnAction('admin', 'place', { audit: { entityId: 'someone-else' } }).commit());
+    await assertFails(rawOwnAction('admin', 'place', { audit: { action: 'selfApprove', reason: 'x' } }).commit());
+    await assertFails(rawOwnAction('admin', 'place', { audit: { entityType: 'adBook' } }).commit());
+    // The audit doc alone (ad and book untouched) is refused, too.
+    await assertFails(rawOwnAction('admin', 'place', { adExtra: { bookId: 'other' } }).commit());
+    expect(await bookDoc(BOOK)).toMatchObject({ adIds: [] });
+    expect(await audits()).toHaveLength(0);
+    // The real thing still works afterwards.
+    await assertSucceeds(placeAdBatch(db('admin'), { id: BOOK, adIds: [] }, OWN, 'admin', actor('admin')).commit());
+  });
+
+  it('own-ad placement keeps the other invariants: approved only, open book, one ad, ownerCounts +1', async () => {
+    await newBook();
+    await seedOwnApproved(OWN, 'admin');
+    // ownerCounts must move by exactly +1.
+    await assertFails(rawOwnAction('admin', 'place', { adIds: [OWN, 'x'] }).commit());
+    const fs = db('admin');
+    const noCount = writeBatch(fs);
+    const ref = doc(collection(fs, 'audits'));
+    noCount.update(doc(fs, 'adBooks', BOOK), { adIds: [OWN] });
+    noCount.update(doc(fs, 'ads', OWN), { bookId: BOOK, lastAuditId: ref.id });
+    noCount.set(ref, { entityType: 'ad', entityId: OWN, action: 'placeOwnAd', actorUid: 'admin', at: serverTimestamp(), bookId: BOOK });
+    await assertFails(noCount.commit());
+    // A locked book takes no placements.
+    await assertSucceeds(setBookStatusBatch(db('approver'), BOOK, 'locked').commit());
+    await assertFails(placeAdBatch(db('admin'), { id: BOOK, adIds: [] }, OWN, 'admin', actor('admin')).commit());
+    await assertSucceeds(setBookStatusBatch(db('approver'), BOOK, 'open').commit());
+    // Not-approved ads are never placed, even by their admin owner.
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'ads', 'sub'), {
+        title: 'sub', sizeId: 'full', status: 'submitted', createdBy: 'admin', createdByType: 'member', submissionCount: 1,
+      });
+    });
+    await assertFails(placeAdBatch(db('admin'), { id: BOOK, adIds: [] }, 'sub', 'admin', actor('admin')).commit());
+    // An admin cannot use an own-ad audit to place someone else's ad this way either.
+    await assertFails(placeAdBatch(db('admin'), { id: BOOK, adIds: [] }, 'sub', 'alice', actor('admin')).commit());
+    // A second book cannot take an ad that is already placed.
+    await newBook('b2');
+    await assertSucceeds(placeAdBatch(db('admin'), { id: BOOK, adIds: [] }, OWN, 'admin', actor('admin')).commit());
+    await assertFails(placeAdBatch(db('admin'), { id: 'b2', adIds: [] }, OWN, 'admin', actor('admin')).commit());
+  });
+
+  it('an admin removes their own ad: allowed with the audit doc, bookId cleared, count -1; denied without', async () => {
+    await newBook();
+    await seedOwnApproved(OWN, 'admin');
+    await seedApprovedAd('other', 'bob');
+    await assertSucceeds(placeAdBatch(db('approver'), { id: BOOK, adIds: [] }, 'other', 'bob').commit());
+    await assertSucceeds(placeAdBatch(db('admin'), { id: BOOK, adIds: ['other'] }, OWN, 'admin', actor('admin')).commit());
+    const book = { id: BOOK, adIds: ['other', OWN] };
+    await assertFails(unplaceAdBatch(db('admin'), book, OWN, 'admin').commit());
+    await assertFails(rawOwnAction('admin', 'remove', { adIds: ['other'], audit: null }).commit());
+    await assertFails(rawOwnAction('admin', 'remove', { adIds: ['other'], audit: { action: 'placeOwnAd' } }).commit());
+    await assertFails(rawOwnAction('admin', 'remove', { adIds: ['other'], audit: { bookId: 'other' } }).commit());
+    // Book-only removal (bookId left stale) is still refused.
+    await assertFails(updateDoc(doc(db('admin'), 'adBooks', BOOK), { adIds: ['other'], 'ownerCounts.admin': increment(-1) }));
+    await assertSucceeds(unplaceAdBatch(db('admin'), book, OWN, 'admin', actor('admin')).commit());
+    expect(await bookDoc(BOOK)).toMatchObject({ adIds: ['other'], ownerCounts: { admin: 0, bob: 1 } });
+    expect((await getAd(OWN))['bookId']).toBeUndefined();
+    const removal = (await audits()).find((a) => a['action'] === 'removeOwnAd');
+    expect(removal).toMatchObject({ entityId: OWN, actorUid: 'admin', bookId: BOOK });
+  });
+
+  it('removal keeps exactly one ad out and the rest in order (an audit does not widen it)', async () => {
+    await newBook();
+    await seedOwnApproved(OWN, 'admin');
+    await seedApprovedAd('a', 'bob');
+    await seedApprovedAd('c', 'bob');
+    await assertSucceeds(placeAdBatch(db('approver'), { id: BOOK, adIds: [] }, 'a', 'bob').commit());
+    await assertSucceeds(placeAdBatch(db('admin'), { id: BOOK, adIds: ['a'] }, OWN, 'admin', actor('admin')).commit());
+    await assertSucceeds(placeAdBatch(db('approver'), { id: BOOK, adIds: ['a', OWN] }, 'c', 'bob').commit());
+    // Removing own ad while also reordering the rest, or removing two, is refused.
+    await assertFails(rawOwnAction('admin', 'remove', { adIds: ['c', 'a'] }).commit());
+    await assertFails(rawOwnAction('admin', 'remove', { adIds: ['a'] }).commit());
+    await assertSucceeds(unplaceAdBatch(db('admin'), { id: BOOK, adIds: ['a', OWN, 'c'] }, OWN, 'admin', actor('admin')).commit());
+    expect(await bookDoc(BOOK)).toMatchObject({ adIds: ['a', 'c'] });
+  });
+
+  it('an admin who owns an ad in a book reorders it with an audit; without it, or with a bad one, is refused', async () => {
+    await newBook();
+    await seedOwnApproved(OWN, 'admin');
+    await seedApprovedAd('a', 'bob');
+    await assertSucceeds(placeAdBatch(db('approver'), { id: BOOK, adIds: [] }, 'a', 'bob').commit());
+    await assertSucceeds(placeAdBatch(db('admin'), { id: BOOK, adIds: ['a'] }, OWN, 'admin', actor('admin')).commit());
+    const fs = db('admin');
+    const move = { adId: OWN, fromIndex: 1, toIndex: 0 };
+    await assertFails(reorderBookBatch(fs, BOOK, [OWN, 'a']).commit());
+    // Wrong move details, wrong actor, wrong action.
+    await assertFails(reorderBookBatch(fs, BOOK, [OWN, 'a'], { actor: actor('admin'), move: { ...move, fromIndex: 0 } }).commit());
+    await assertFails(reorderBookBatch(fs, BOOK, [OWN, 'a'], { actor: actor('admin'), move: { ...move, toIndex: 1 } }).commit());
+    await assertFails(reorderBookBatch(fs, BOOK, [OWN, 'a'], { actor: actor('admin'), move: { ...move, adId: 'a' } }).commit());
+    await assertFails(reorderBookBatch(fs, BOOK, [OWN, 'a'], { actor: actor('admin2'), move }).commit());
+    // An audit-looking write that is not a reorder (ids or counts changed) is refused.
+    await assertFails(reorderBookBatch(fs, BOOK, [OWN], { actor: actor('admin'), move }).commit());
+    expect(await bookDoc(BOOK)).toMatchObject({ adIds: ['a', OWN] });
+    await assertSucceeds(reorderBookBatch(fs, BOOK, [OWN, 'a'], { actor: actor('admin'), move }).commit());
+    expect(await bookDoc(BOOK)).toMatchObject({ adIds: [OWN, 'a'] });
+    const log = (await audits()).filter((a) => a['action'] === 'moveAd');
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ entityType: 'adBook', entityId: BOOK, adId: OWN, fromIndex: 1, toIndex: 0, actorUid: 'admin' });
+    // A locked book can't be reordered, audit or not.
+    await assertSucceeds(setBookStatusBatch(db('approver'), BOOK, 'locked').commit());
+    await assertFails(
+      reorderBookBatch(fs, BOOK, ['a', OWN], { actor: actor('admin'), move: { adId: OWN, fromIndex: 0, toIndex: 1 } }).commit()
+    );
+  });
+
+  it('an admin with no ad in the book reorders without an audit (unchanged), and cannot forge a move audit', async () => {
+    await newBook();
+    await seedApprovedAd('a', 'bob');
+    await seedApprovedAd('c', 'bob');
+    await assertSucceeds(placeAdBatch(db('approver'), { id: BOOK, adIds: [] }, 'a', 'bob').commit());
+    await assertSucceeds(placeAdBatch(db('approver'), { id: BOOK, adIds: ['a'] }, 'c', 'bob').commit());
+    await assertSucceeds(reorderBookBatch(db('admin'), BOOK, ['c', 'a']).commit());
+    // A moveAd audit is only valid for someone who owns an ad in the book.
+    await assertFails(
+      reorderBookBatch(db('admin'), BOOK, ['a', 'c'], { actor: actor('admin'), move: { adId: 'a', fromIndex: 1, toIndex: 0 } }).commit()
+    );
+  });
+
+  it('undo review of your own ad still waits until it is out of the book (self-undo rule unchanged)', async () => {
+    await newBook();
+    await assertSucceeds(create('admin'));
+    await assertSucceeds(submit('admin', 1));
+    await assertSucceeds(selfApproveAdBatch(db('admin'), { id: AD, title: 't' }, actor('admin'), 'Deadline', ['admin2']).batch.commit());
+    await assertSucceeds(placeAdBatch(db('admin'), { id: BOOK, adIds: [] }, AD, 'admin', actor('admin')).commit());
+    const book = { id: BOOK, adIds: [AD] };
+    await assertFails(undoReviewBatch(db('admin'), await ad(), actor('admin'), 'Wrong version', book).batch.commit());
+    await assertSucceeds(unplaceAdBatch(db('admin'), book, AD, 'admin', actor('admin')).commit());
+    await assertSucceeds(undoReviewBatch(db('admin'), await ad(), actor('admin'), 'Wrong version').batch.commit());
+    expect(await adDoc()).toMatchObject({ status: 'submitted' });
+  });
+
+  it('a non-admin approver who owns an approved ad is denied placing, removing, and reordering', async () => {
+    await newBook();
+    await seedOwnApproved(OWN, 'approver');
+    await seedApprovedAd('a', 'bob');
+    await assertSucceeds(placeAdBatch(db('approver2'), { id: BOOK, adIds: [] }, 'a', 'bob').commit());
+    // Place: plain and with an audit-shaped batch.
+    await assertFails(placeAdBatch(db('approver'), { id: BOOK, adIds: ['a'] }, OWN, 'approver').commit());
+    await assertFails(placeAdBatch(db('approver'), { id: BOOK, adIds: ['a'] }, OWN, 'approver', actor('approver')).commit());
+    await assertFails(rawOwnAction('approver', 'place', { adIds: ['a', OWN] }).commit());
+    // Placed by someone else: the owner can't remove it or reorder the book, audited or not.
+    await assertSucceeds(placeAdBatch(db('approver2'), { id: BOOK, adIds: ['a'] }, OWN, 'approver').commit());
+    const book = { id: BOOK, adIds: ['a', OWN] };
+    await assertFails(unplaceAdBatch(db('approver'), book, OWN, 'approver').commit());
+    await assertFails(unplaceAdBatch(db('approver'), book, OWN, 'approver', actor('approver')).commit());
+    await assertFails(reorderBookBatch(db('approver'), BOOK, [OWN, 'a']).commit());
+    await assertFails(
+      reorderBookBatch(db('approver'), BOOK, [OWN, 'a'], { actor: actor('approver'), move: { adId: OWN, fromIndex: 1, toIndex: 0 } }).commit()
+    );
+    expect(await bookDoc(BOOK)).toMatchObject({ adIds: ['a', OWN] });
+    expect(await audits()).toHaveLength(0);
+    // A non-admin approver who also owns an ad cannot write audits directly.
+    await assertFails(
+      setDoc(doc(db('approver'), 'audits', 'x1'), {
+        entityType: 'ad', entityId: OWN, action: 'placeOwnAd', actorUid: 'approver', at: serverTimestamp(), bookId: BOOK,
+      })
+    );
+  });
+
+  it('a plain member-owned approved ad is never placed or removed by its owner', async () => {
+    await newBook();
+    await seedOwnApproved(OWN, 'alice');
+    await assertFails(placeAdBatch(db('alice'), { id: BOOK, adIds: [] }, OWN, 'alice').commit());
+    await assertFails(placeAdBatch(db('alice'), { id: BOOK, adIds: [] }, OWN, 'alice', actor('alice')).commit());
+  });
+
+  it('audit docs are immutable and only admins read them', async () => {
+    await newBook();
+    await seedOwnApproved(OWN, 'admin');
+    await assertSucceeds(placeAdBatch(db('admin'), { id: BOOK, adIds: [] }, OWN, 'admin', actor('admin')).commit());
+    const id = (await adDoc2(OWN))['lastAuditId'] as string;
+    await assertSucceeds(getDoc(doc(db('admin2'), 'audits', id)));
+    await assertFails(getDoc(doc(db('approver'), 'audits', id)));
+    await assertFails(updateDoc(doc(db('admin'), 'audits', id), { bookId: 'x' }));
+    await assertFails(deleteDoc(doc(db('admin'), 'audits', id)));
   });
 });
 
