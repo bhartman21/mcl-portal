@@ -14,7 +14,7 @@ Or, on the home page, press **Manage Detachments**.
 
 ## On a brand-new portal: load the starter list
 
-The first time an administrator opens the portal, it fills in the Department of Florida starter list (52 detachments) by itself.
+The first time an administrator opens the portal, it fills in the Department of Florida starter list by itself. The list is the 51 Department of Florida detachments. It still includes #1055 Lou Ehlers (52 rows) until that row is removed; Billy decided on Dec 9, 2026 to remove it.
 
 If the directory is still empty, you will see "The detachment directory is empty." Press **Seed DoF Detachments** to load the starter list.
 
@@ -47,7 +47,9 @@ You can confirm the number in either of two ways:
 
 Either way, the **Needs Verification** badge goes away.
 
-In the starter list, these detachments are marked **Needs Verification**: #549, #1055, #1072 and #1476.
+In the starter list, these detachments are marked **Needs Verification**: #549, #1072 and #1476.
+
+**#1055 Lou Ehlers** is not a Florida detachment. The National locator lists it in Yakima, WA, and it is not on the Department of Florida district page. Billy decided on Dec 9, 2026 to remove it from the Florida starter list. It may still show up, flagged, until it is removed from the app.
 
 The SSgt. Ted Archambault Detachment is **#819** (Crystal River). Its number is already verified. Keep it separate from #54, which is the Morris F. Dixon Jr. Detachment.
 

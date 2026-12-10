@@ -6,6 +6,13 @@ The portal is not live for members yet. These notes cover work saved to the proj
 
 ---
 
+## December 9, 2026: Two decisions (planning only)
+
+- **#1055 Lou Ehlers:** Billy decided to remove #1055 from the Florida starter list. The National locator lists it in Yakima, WA, and it is not on the Department of Florida district page. The Florida list is the 51 detachments in the research directory. The app still includes #1055 until it is removed.
+- **Your own ad in a book:** admins (Department Admins, National Admins, and the Site Administrator) may place, move, or remove their own approved ad in a program book. Each of those actions is recorded in the activity log. Non-admin owners still cannot place their own ad. The app does not do this yet.
+
+---
+
 ## November 16, 2026 — New header, read-only locked ads, full detachment list, cost cap
 
 These changes were merged between 8:05 and 8:07 AM Eastern. The portal is still not live; you can try the app changes in **Local Demo Mode**.
@@ -26,9 +33,9 @@ These changes were merged between 8:05 and 8:07 AM Eastern. The portal is still 
 
 **Detachment directory**
 
-- The starter list now has the 52 Department of Florida detachments.
+- The starter list then had 52 rows, including #1055. On December 9, 2026 Billy decided to remove #1055, leaving the 51 Department of Florida detachments (see December 9 above).
 - SSgt. Ted Archambault is **#819** (Crystal River), already verified.
-- #549, #1055, #1072 and #1476 are marked **Needs Verification**.
+- #549, #1072 and #1476 are marked **Needs Verification**. #1055 was also flagged then. It is not a Florida detachment, and Billy decided on December 9, 2026 to remove it.
 
 **Behind the scenes: cost cap** (for the site owner)
 

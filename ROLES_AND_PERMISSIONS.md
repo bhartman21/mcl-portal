@@ -89,6 +89,8 @@ Legend: **C** create, **R** read, **U** update, **D** delete, **—** none, **ow
 | Print book | — | R if shared | R | R | R | R |
 | Payment | — | — | — | — | — | — | *(out of MVP)* |
 
+- **Own ad in a book (decided Dec 9, 2026, OPEN_QUESTIONS #23):** `departmentAdmin` and `nationalAdmin` may place, move (reorder), or remove their own approved ad in an open book, and each such action is written to `audits`. `siteAdmin` is included, because it has every power of `nationalAdmin`. An `adBookApprover` who is not an admin, and any other non-admin owner, still cannot place, move, or remove their own ad, and a non-admin who has an ad in a book still cannot reorder that book.
+
 ### Deferred: Ribbon Rack
 
 Ribbon profiles, PIN save/load, shopping list, and ribbon admin are **not** portal permissions. They remain in [RibbonRackBuilder](https://github.com/bhartman21/RibbonRackBuilder). See `features/RIBBON_RACK.md` (deferred).

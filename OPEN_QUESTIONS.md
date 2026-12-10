@@ -58,7 +58,7 @@ Decisions still needed from Billy / DoF stakeholders. Planning docs mark interim
 
 20. When national expands: single Firebase project multi-tenant, or separate projects per department?
 
-21. **#1055 Lou Ehlers** is in the current seed, but the National locator lists #1055 as Yakima, WA, and it is not on the DoF district page (R.U.D.Y., Nov 15, 2026). Remove it from the seed, or keep it flagged until Billy confirms?
+21. ~~**#1055 Lou Ehlers**~~ **Decided (Dec 9, 2026): remove it from the Florida starter list.** The National locator lists #1055 as Yakima, WA, and it is not on the Department of Florida district page (R.U.D.Y., Nov 15, 2026). The Florida list is the 51 detachments in R.U.D.Y.'s directory. The app seed (`src/app/core/models/detachment.model.ts`) still includes #1055 flagged until B.O.B. removes it.
 
 ---
 
@@ -96,7 +96,7 @@ See `features/RIBBON_RACK.md` and PROJECTPLAN “Future / optional”.
 
 22. ~~**Budget-guard re-link**~~ **Decided (Nov 16, 2026): no override; raise the budget first, then re-link.** Original question: if Billy re-links billing while the month's cost is still over the budget ($20 since Nov 16, 2026), `budget-guard` detaches it again. Add an override switch, or is "raise the budget first, then re-link" enough?
 
-23. **Ad owners placing their own ad in a book** (from T.E.D. bug #43 and B.O.B.'s PR #42): PR #42 blocks every owner, admins included, from placing their own approved ad in a book, as an extension of the no-self-review rule. Keep that, or allow it because only already-approved ads can be placed? Waiting on Billy.
+23. ~~**Ad owners placing their own ad in a book**~~ **Decided (Dec 9, 2026): admins may place, move, or remove their own approved ad in a book, and every such action is written to `audits`.** Non-admin owners still cannot place, move, or remove their own ad. "Admins" means `departmentAdmin`, `nationalAdmin`, and `siteAdmin` (`siteAdmin` has every power of `nationalAdmin`, see `ROLES_AND_PERMISSIONS.md`); an `adBookApprover` who is not an admin is still blocked on their own ad. Original question (from T.E.D. bug #43 and B.O.B.'s PR #42): PR #42 blocks every owner, admins included, from placing their own approved ad in a book, as an extension of the no-self-review rule. Keep that, or allow it because only already-approved ads can be placed?
 
 24. **One book per ad?** PR #42 follows ARCHITECTURE's single `bookId`, so an ad can sit in only one book. Should an approved ad be reusable across books (for example, the same ad in two conventions)?
 

@@ -78,6 +78,7 @@ draft → submitted → approved
 - Department scope `dof` for MVP
 - Approvers add approved ads to book / order pages
 - Lock prevents new placements
+- **Own ad in a book (decided Dec 9, 2026, OPEN_QUESTIONS #23):** a department, national, or site admin may place, move (reorder), or remove their own approved ad in an open book. Each such action is written to `audits` in the same batch as the change. A non-admin owner, including an `adBookApprover` who is not an admin, still cannot place, move, or remove their own ad, and a non-admin who has an ad in a book still cannot reorder that book.
 
 ### FR-A-5 Print / PDF
 
@@ -106,6 +107,7 @@ See `ARCHITECTURE.md` → `ads`, `adBooks`, `adSizes`, Storage `ad-images/...`.
 11. An administrator can reset a locked ad; the member can then submit up to 3 more times, and the reset appears in the audit log.
 12. A non-admin approver cannot review their own ad; an admin can self-approve only with a reason, which is audited and notifies other admins.
 13. An admin can undo an approval or rejection with a reason; the ad returns to submitted and the submission count is unchanged.
+14. A department, national, or site admin can place, move, or remove their own approved ad in an open book, and each of those actions appears in the audit log. A non-admin owner cannot place, move, or remove their own ad, and a non-admin who has an ad in a book cannot reorder that book (decided Dec 9, 2026, OPEN_QUESTIONS #23). Enforced in the UI and Firestore rules.
 8. No payment checkout UI in MVP.
 
 ## Non-functional

@@ -555,7 +555,7 @@ This is the only time roles are edited outside the app. The console ignores the 
 | Open https://mcl-portal.web.app | The portal home page, with **no** "Local Demo Mode: data stays in this browser" strip above the header. |
 | Sign in | The sign-in email arrives and the link signs you in. |
 | Header after step 43 | An **Admin** menu appears. |
-| **Admin → Detachments** (page title **Detachment Directory**) | The Florida starter list of 52 detachments, including #54 Morris F. Dixon Jr. and #819 SSgt. Ted Archambault (Crystal River), already verified. A few rows (#549, #1072, #1476) show **Needs Verification**; that's expected. **#1055 Lou Ehlers** is also flagged in the starter list, but it is not a routine Needs Verification row. The National locator lists #1055 as Yakima, WA, and it is not on the DoF district page. Leave it as it is until Billy decides, per OPEN_QUESTIONS #21. |
+| **Admin → Detachments** (page title **Detachment Directory**) | The Florida starter list of 51 detachments, including #54 Morris F. Dixon Jr. and #819 SSgt. Ted Archambault (Crystal River), already verified. A few rows (#549, #1072, #1476) show **Needs Verification**; that's expected. **Decided Dec 9, 2026:** **#1055 Lou Ehlers** is removed from the Florida starter list. The National locator lists #1055 as Yakima, WA, and it is not on the DoF district page (OPEN_QUESTIONS #21). Until B.O.B. removes it from the app seed, you may still see #1055 as a 52nd, flagged row; that is expected for now. |
 | Firestore → Data | `users`, `settings` and `detachments` collections exist. |
 | Storage → Rules | The rules you pasted are shown (they mention `ad-images`). |
 | GitHub → Actions | Green checks on **Deploy to Firebase Hosting** (and **CI**). |
