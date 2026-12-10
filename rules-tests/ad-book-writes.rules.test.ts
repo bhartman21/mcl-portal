@@ -722,6 +722,166 @@ describe('OQ #23: admins place, move, and remove their own approved ad (audited)
   });
 });
 
+
+describe('#52 / #53: audited reorders describe the whole change; adBooks.lastAuditId is pinned', () => {
+  const BOOK = 'b1';
+  const OWN = 'own';
+  const ORDER = ['x', 'y', 'z', OWN];
+
+  async function setup(): Promise<void> {
+    await assertSucceeds(createBookBatch(db('approver'), BOOK, actor('approver'), { title: 'Convention', eventName: 'DoF' }).commit());
+    for (const id of ['x', 'y', 'z']) await seedApprovedAd(id, 'bob');
+    await seedApprovedAd(OWN, 'admin');
+    let ids: string[] = [];
+    for (const id of ['x', 'y', 'z']) {
+      await assertSucceeds(placeAdBatch(db('approver'), { id: BOOK, adIds: ids }, id, 'bob').commit());
+      ids = [...ids, id];
+    }
+    await assertSucceeds(placeAdBatch(db('admin'), { id: BOOK, adIds: ids }, OWN, 'admin', actor('admin')).commit());
+    expect((await bookDoc(BOOK))['adIds']).toEqual(ORDER);
+  }
+
+  /** A reorder batch built by hand: new order, a moveAd audit (fields overridable), optional book fields. */
+  function rawMove(
+    uid: string,
+    adIds: string[],
+    audit: Record<string, unknown> | null,
+    bookExtra: Record<string, unknown> = {}
+  ) {
+    const fs = db(uid);
+    const ref = doc(collection(fs, 'audits'));
+    const b = writeBatch(fs);
+    b.update(doc(fs, 'adBooks', BOOK), {
+      adIds,
+      ...(audit ? { lastAuditId: ref.id } : {}),
+      updatedAt: serverTimestamp(),
+      ...bookExtra,
+    });
+    if (audit) {
+      b.set(ref, {
+        entityType: 'adBook', entityId: BOOK, action: 'moveAd', actorUid: uid, actorName: uid,
+        at: serverTimestamp(), ...audit,
+      });
+    }
+    return b;
+  }
+
+  const m = (adId: string, fromIndex: number, toIndex: number) => ({ adId, fromIndex, toIndex });
+  const lastAudit = async () => (await bookDoc(BOOK))['lastAuditId'];
+
+  it('#52 probe 1: own ad moved from page 4 to page 1 with an audit naming another ad is denied', async () => {
+    await setup();
+    await assertFails(rawMove('admin', [OWN, 'x', 'y', 'z'], m('x', 0, 1)).commit());
+    expect((await bookDoc(BOOK))['adIds']).toEqual(ORDER);
+  });
+
+  it('#52 probe 2: a full reshuffle with a one-move audit is denied', async () => {
+    await setup();
+    await assertSucceeds(reorderBookBatch(db('admin'), BOOK, [OWN, 'x', 'y', 'z'], { actor: actor('admin'), move: m(OWN, 3, 0) }).commit());
+    await assertFails(rawMove('admin', ['z', OWN, 'x', 'y'], m(OWN, 0, 1)).commit());
+    await assertFails(rawMove('admin', ['z', 'y', 'x', OWN], m(OWN, 0, 3)).commit());
+    expect((await bookDoc(BOOK))['adIds']).toEqual([OWN, 'x', 'y', 'z']);
+  });
+
+  it('#52: a mismatched from/to or the wrong adId in the audit is denied', async () => {
+    await setup();
+    const moved = [OWN, 'x', 'y', 'z'];
+    await assertFails(rawMove('admin', moved, m(OWN, 3, 1)).commit()); // wrong toIndex
+    await assertFails(rawMove('admin', moved, m(OWN, 2, 0)).commit()); // wrong fromIndex (z is at 2)
+    await assertFails(rawMove('admin', moved, m(OWN, 0, 3)).commit()); // from and to swapped
+    await assertFails(rawMove('admin', moved, m('z', 2, 0)).commit()); // another ad, real indexes
+    await assertFails(rawMove('admin', moved, m('missing', 3, 0)).commit()); // an ad not in the book
+    await assertFails(rawMove('admin', moved, m(OWN, 3, 3)).commit()); // no-op audit
+    await assertFails(rawMove('admin', moved, m(OWN, 3, -1)).commit());
+    await assertFails(rawMove('admin', moved, m(OWN, -1, 0)).commit());
+    await assertFails(rawMove('admin', ORDER, m(OWN, 3, 4)).commit());
+    // Swapping two other ads with an audit that claims the admin's own ad moved is denied.
+    await assertFails(rawMove('admin', ['y', 'x', 'z', OWN], m(OWN, 3, 2)).commit());
+    expect((await bookDoc(BOOK))['adIds']).toEqual(ORDER);
+    expect(await lastAudit()).toBeUndefined();
+  });
+
+  it('#52: a non-admin approver cannot use a matching moveAd audit', async () => {
+    await setup();
+    await assertFails(rawMove('approver', [OWN, 'x', 'y', 'z'], m(OWN, 3, 0)).commit());
+    await assertFails(rawMove('approver', ['y', 'x', 'z', OWN], m('x', 0, 1)).commit());
+  });
+
+  it('#52 valid: a correct audited move passes, near or far, up or down, of the own ad or another', async () => {
+    await setup();
+    const fs = db('admin');
+    const go = (ids: string[], mv: ReturnType<typeof m>) =>
+      assertSucceeds(reorderBookBatch(fs, BOOK, ids, { actor: actor('admin'), move: mv }).commit());
+    await go([OWN, 'x', 'y', 'z'], m(OWN, 3, 0)); // far up
+    await go(['x', OWN, 'y', 'z'], m('x', 1, 0)); // another ad
+    await go(['x', 'y', 'z', OWN], m(OWN, 1, 3)); // far down
+    await go(['x', 'y', OWN, 'z'], m(OWN, 3, 2)); // one step up
+    await go(['x', 'y', 'z', OWN], m(OWN, 2, 3)); // one step down
+    expect((await bookDoc(BOOK))['adIds']).toEqual(ORDER);
+    expect(await lastAudit()).toBeDefined();
+  });
+
+  it('#52: an admin with no ad in the book still reorders without an audit; the book fields stay pinned', async () => {
+    await setup();
+    await assertSucceeds(reorderBookBatch(db('admin2'), BOOK, ['y', 'z', 'x', OWN]).commit());
+    await assertSucceeds(reorderBookBatch(db('approver2'), BOOK, [OWN, 'z', 'x', 'y']).commit());
+    expect(await lastAudit()).toBeUndefined();
+  });
+
+  it('#53: a book editor cannot set or clear lastAuditId without an audit, on open, locked or printed books', async () => {
+    await setup();
+    // Give the book a real link first, so clearing it is a real change.
+    await assertSucceeds(reorderBookBatch(db('admin'), BOOK, [OWN, 'x', 'y', 'z'], { actor: actor('admin'), move: m(OWN, 3, 0) }).commit());
+    const link = await lastAudit();
+    expect(typeof link).toBe('string');
+    for (const uid of ['approver', 'admin', 'admin2', 'natAdmin']) {
+      const ref = doc(db(uid), 'adBooks', BOOK);
+      await assertFails(updateDoc(ref, { lastAuditId: 'forged-link' }));
+      await assertFails(updateDoc(ref, { lastAuditId: deleteField() }));
+    }
+    // Reorder (by an editor with no own ad) cannot smuggle a lastAuditId in either.
+    await assertFails(updateDoc(doc(db('approver2'), 'adBooks', BOOK), { adIds: ['x', OWN, 'y', 'z'], lastAuditId: 'forged-link' }));
+    await assertFails(updateDoc(doc(db('approver2'), 'adBooks', BOOK), { adIds: ['x', OWN, 'y', 'z'], lastAuditId: deleteField() }));
+    // Neither can a status change.
+    await assertFails(updateDoc(doc(db('approver'), 'adBooks', BOOK), { status: 'locked', lastAuditId: 'forged-link' }));
+    for (const status of ['locked', 'printed'] as const) {
+      await assertSucceeds(setBookStatusBatch(db('approver'), BOOK, status).commit());
+      for (const uid of ['approver', 'admin']) {
+        const ref = doc(db(uid), 'adBooks', BOOK);
+        await assertFails(updateDoc(ref, { lastAuditId: 'forged-link' }));
+        await assertFails(updateDoc(ref, { lastAuditId: deleteField() }));
+        await assertFails(updateDoc(ref, { status: 'open', lastAuditId: 'forged-link' }));
+      }
+      // An audited move is denied on a frozen book too.
+      await assertFails(rawMove('admin', ['x', OWN, 'y', 'z'], m(OWN, 0, 1)).commit());
+      await assertSucceeds(setBookStatusBatch(db('approver'), BOOK, 'open').commit());
+    }
+    expect(await lastAudit()).toBe(link);
+  });
+
+  it('#53: an audited move cannot be undone or rewritten later without a new audit; a real link survives status changes', async () => {
+    await setup();
+    await assertSucceeds(reorderBookBatch(db('admin'), BOOK, [OWN, 'x', 'y', 'z'], { actor: actor('admin'), move: m(OWN, 3, 0) }).commit());
+    const link = await lastAudit();
+    expect(typeof link).toBe('string');
+    await assertFails(updateDoc(doc(db('approver'), 'adBooks', BOOK), { lastAuditId: deleteField() }));
+    await assertFails(updateDoc(doc(db('admin'), 'adBooks', BOOK), { lastAuditId: 'other' }));
+    // Reusing the old audit id for another move is denied (it must be fresh).
+    await assertFails(updateDoc(doc(db('admin'), 'adBooks', BOOK), { adIds: ['x', OWN, 'y', 'z'], lastAuditId: link }));
+    await assertSucceeds(setBookStatusBatch(db('approver'), BOOK, 'locked').commit());
+    await assertSucceeds(setBookStatusBatch(db('approver'), BOOK, 'open').commit());
+    expect(await lastAudit()).toBe(link);
+    // The next audited move writes a new link.
+    await assertSucceeds(reorderBookBatch(db('admin'), BOOK, ['x', OWN, 'y', 'z'], { actor: actor('admin'), move: m(OWN, 0, 1) }).commit());
+    expect(await lastAudit()).not.toBe(link);
+  });
+
+  it('#53: new books cannot start with a lastAuditId', async () => {
+    await assertFails(setDoc(doc(db('approver'), 'adBooks', 'b9'), { title: 't', status: 'open', adIds: [], ownerCounts: {}, lastAuditId: 'x' }));
+    await assertSucceeds(setDoc(doc(db('approver'), 'adBooks', 'b9'), { title: 't', status: 'open', adIds: [], ownerCounts: {} }));
+  });
+});
+
 describe('#4 nobody changes their own roles or status', () => {
   it('a member cannot raise their own roles or status; an admin cannot change their own', async () => {
     await assertFails(updateDoc(doc(db('alice'), 'users', 'alice'), { roles: ['member', 'adBookApprover'] }));
