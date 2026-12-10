@@ -405,31 +405,142 @@ describe('AdBookService review rules (#3)', async () => {
       expect(service.getAdById(id)!.bookId).toBeUndefined();
     });
 
-    it('#43: approvers and admins cannot place or remove their own approved ad', async () => {
-      for (const [uid, role] of [
-        ['approver', 'adBookApprover'],
-        ['admin', 'departmentAdmin'],
-      ] as const) {
-        auth.signInAs(uid, ['member', role]);
-        const id = await createAd(uid);
-        auth.signInAs('approver2', ['member', 'adBookApprover']);
-        await service.approveAd(id);
-        const book = service.adBooks()[0];
-        auth.signInAs(uid, ['member', role]);
-        const ad = service.getAdById(id)!;
-        expect(service.canPlaceAd(ad)).toBe(false);
-        expect(() => service.addAdToBook(book.id, id)).toThrow(/your own ad/);
-        auth.signInAs('approver2', ['member', 'adBookApprover']);
-        expect(service.canPlaceAd(service.getAdById(id)!)).toBe(true);
-        await service.addAdToBook(book.id, id);
-        auth.signInAs(uid, ['member', role]);
-        expect(() => service.removeAdFromBook(book.id, id)).toThrow(/your own ad/);
-        auth.signInAs('approver2', ['member', 'adBookApprover']);
-        await service.removeAdFromBook(book.id, id);
-      }
+    it('#43: a non-admin approver cannot place or remove their own approved ad', async () => {
+      auth.signInAs('approver', ['member', 'adBookApprover']);
+      const id = await createAd('approver');
+      auth.signInAs('approver2', ['member', 'adBookApprover']);
+      await service.approveAd(id);
+      const book = service.adBooks()[0];
+      auth.signInAs('approver', ['member', 'adBookApprover']);
+      const ad = service.getAdById(id)!;
+      expect(service.canPlaceAd(ad)).toBe(false);
+      expect(service.canRemoveAdFromBook(ad)).toBe(false);
+      expect(() => service.addAdToBook(book.id, id)).toThrow(/your own ad/);
+      auth.signInAs('approver2', ['member', 'adBookApprover']);
+      expect(service.canPlaceAd(service.getAdById(id)!)).toBe(true);
+      await service.addAdToBook(book.id, id);
+      auth.signInAs('approver', ['member', 'adBookApprover']);
+      expect(() => service.removeAdFromBook(book.id, id)).toThrow(/your own ad/);
+      expect(service.audits().length).toBe(0);
+      auth.signInAs('approver2', ['member', 'adBookApprover']);
+      await service.removeAdFromBook(book.id, id);
     });
 
-    it('#46: an owner cannot reorder a book holding their ad; a non-owner approver can', async () => {
+    describe('admins and their own approved ads (OPEN_QUESTIONS #23, AD_BOOK.md FR-A-4, AC 14)', () => {
+      const adminRoles = [
+        ['admin', 'departmentAdmin'],
+        ['natAdmin', 'nationalAdmin'],
+        ['site', 'siteAdmin'],
+      ] as const;
+
+      /** An approved ad owned by uid, self-approved with a reason as an admin. */
+      async function ownApproved(uid: string, role: 'departmentAdmin' | 'nationalAdmin' | 'siteAdmin'): Promise<string> {
+        auth.signInAs(uid, ['member', role]);
+        const id = await createAd(uid);
+        await service.approveAd(id, { selfApprovalReason: 'No other admin before deadline' });
+        return id;
+      }
+
+      it('a department, national, or site admin places and removes their own ad; each is audited', async () => {
+        for (const [uid, role] of adminRoles) {
+          const id = await ownApproved(uid, role);
+          const book = service.adBooks()[0];
+          const ad = service.getAdById(id)!;
+          expect(service.canPlaceAd(ad)).toBe(true);
+          expect(service.canRemoveAdFromBook(ad)).toBe(true);
+          await service.addAdToBook(book.id, id);
+          expect(service.getBookById(book.id)!.adIds).toContain(id);
+          expect(service.getAdById(id)!.bookId).toBe(book.id);
+          expect(service.audits()[0]).toMatchObject({
+            action: 'placeOwnAd',
+            entityType: 'ad',
+            entityId: id,
+            bookId: book.id,
+            actorUid: uid,
+          });
+          await service.removeAdFromBook(book.id, id);
+          expect(service.getAdById(id)!.bookId).toBeUndefined();
+          expect(service.audits()[0]).toMatchObject({ action: 'removeOwnAd', entityId: id, bookId: book.id, actorUid: uid });
+        }
+        expect(service.audits().filter((a) => a.action === 'placeOwnAd' || a.action === 'removeOwnAd').length).toBe(6);
+      });
+
+      it('placing or removing someone else\u2019s ad is not an own-ad action, so it writes no audit', async () => {
+        auth.signInAs('alice');
+        const id = await createAd('alice');
+        auth.signInAs('admin', ['member', 'departmentAdmin']);
+        await service.approveAd(id);
+        const book = service.adBooks()[0];
+        await service.addAdToBook(book.id, id);
+        await service.removeAdFromBook(book.id, id);
+        expect(service.audits().length).toBe(0);
+      });
+
+      it('an admin who owns an ad in a book reorders it, audited with the moved ad and positions', async () => {
+        const own = await ownApproved('admin', 'departmentAdmin');
+        auth.signInAs('alice');
+        const other = await createAd('alice');
+        auth.signInAs('admin', ['member', 'departmentAdmin']);
+        await service.approveAd(other);
+        const book = service.adBooks()[0];
+        await service.addAdToBook(book.id, other);
+        await service.addAdToBook(book.id, own);
+        const b = service.getBookById(book.id)!;
+        expect(service.ownsAdInBook(b)).toBe(true);
+        expect(service.canReorderBook(b)).toBe(true);
+        await service.moveAdInBook(book.id, own, -1);
+        expect(service.getBookById(book.id)!.adIds).toEqual([own, other]);
+        expect(service.audits()[0]).toMatchObject({
+          action: 'moveAd',
+          entityType: 'adBook',
+          entityId: book.id,
+          adId: own,
+          fromIndex: 1,
+          toIndex: 0,
+          actorUid: 'admin',
+        });
+      });
+
+      it('an admin with no ad in the book reorders without an audit', async () => {
+        auth.signInAs('alice');
+        const a = await createAd('alice');
+        const b2 = await createAd('alice');
+        auth.signInAs('admin', ['member', 'departmentAdmin']);
+        await service.approveAd(a);
+        await service.approveAd(b2);
+        const book = service.adBooks()[0];
+        await service.addAdToBook(book.id, a);
+        await service.addAdToBook(book.id, b2);
+        await service.moveAdInBook(book.id, b2, -1);
+        expect(service.getBookById(book.id)!.adIds).toEqual([b2, a]);
+        expect(service.audits().length).toBe(0);
+      });
+
+      it('a non-admin approver still cannot reorder a book holding their ad', async () => {
+        auth.signInAs('approver', ['member', 'adBookApprover']);
+        const own = await createAd('approver');
+        auth.signInAs('admin', ['member', 'departmentAdmin']);
+        await service.approveAd(own);
+        const book = service.adBooks()[0];
+        await service.addAdToBook(book.id, own);
+        auth.signInAs('approver', ['member', 'adBookApprover']);
+        const b = service.getBookById(book.id)!;
+        expect(service.canReorderBook(b)).toBe(false);
+        expect(() => service.moveAdInBook(book.id, own, 1)).toThrow(/page order/);
+      });
+
+      it('undoing your own review while the ad is in a book still waits until you remove it first', async () => {
+        const id = await ownApproved('admin', 'departmentAdmin');
+        const book = service.adBooks()[0];
+        await service.addAdToBook(book.id, id);
+        expect(() => service.undoReview(id, 'Wrong version')).toThrow(/Remove it from the book first/);
+        await service.removeAdFromBook(book.id, id);
+        await service.undoReview(id, 'Wrong version');
+        expect(service.getAdById(id)!.status).toBe('submitted');
+      });
+    });
+
+    it('#46: a non-admin owner cannot reorder a book holding their ad; a non-owner approver can', async () => {
       auth.signInAs('approver', ['member', 'adBookApprover']);
       const own = await createAd('approver');
       auth.signInAs('alice', ['member']);

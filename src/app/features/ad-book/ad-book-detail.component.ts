@@ -44,11 +44,29 @@ export class AdBookDetailComponent {
     return result;
   });
 
-  /** #46: you have an ad in this book, so a different approver sets the page order. */
+  /** You have an ad in this book (an admin's reorder is then audited). */
   readonly ownsAdInBook = computed(() => {
     const b = this.book();
     return !!b && this.adBook.ownsAdInBook(b);
   });
+
+  /**
+   * #46: a non-admin with an ad in this book can't reorder it; a different approver sets the page
+   * order. Admins can (OPEN_QUESTIONS #23, AD_BOOK.md AC 14).
+   */
+  readonly reorderBlocked = computed(() => {
+    const b = this.book();
+    return !!b && !this.adBook.canReorderBook(b);
+  });
+
+  /** An admin acting on their own ads in this book: each action is logged in the audit log. */
+  readonly ownActionsAudited = computed(
+    () => this.adBook.isDeptOrHigherAdmin() && this.ownsAdInBook()
+  );
+
+  removeBlocked(ad: AdItem): boolean {
+    return !this.adBook.canRemoveAdFromBook(ad);
+  }
 
   readonly reorderBlockedTitle =
     'You have your own ad in this book, so a different approver must set the page order';
@@ -58,14 +76,19 @@ export class AdBookDetailComponent {
     this.adBook.approvedAds().filter((a) => !this.adBook.bookContaining(a.id))
   );
 
-  /** Ones the current user may place: never their own (issue #43). */
+  /** Ones the current user may place: never their own (issue #43), unless they are an admin. */
   readonly availableApprovedAds = computed(() =>
     this.unplacedApprovedAds().filter((a) => this.adBook.canPlaceAd(a))
   );
 
-  /** The current user's own unplaced approved ads; a different approver must place them. */
+  /** The current user's own unplaced approved ads they can't place (non-admins); a different approver must. */
   readonly ownUnplacedAds = computed(() =>
-    this.unplacedApprovedAds().filter((a) => this.adBook.isOwnAd(a))
+    this.unplacedApprovedAds().filter((a) => this.adBook.isOwnAd(a) && !this.adBook.canPlaceAd(a))
+  );
+
+  /** An admin's own unplaced approved ads: listed in the picker, and placing one is audited. */
+  readonly ownPlaceableAds = computed(() =>
+    this.availableApprovedAds().filter((a) => this.adBook.isOwnAd(a))
   );
 
   readonly pages = computed<BookletPage[]>(() => {

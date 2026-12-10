@@ -89,12 +89,21 @@ export interface AdItem {
   updatedAt: string;
 }
 
-export type AuditAction = 'selfApprove' | 'undoReview' | 'lockReset';
+export type AuditAction =
+  | 'selfApprove'
+  | 'undoReview'
+  | 'lockReset'
+  // An admin placing, removing, or reordering a book that holds their own approved ad
+  // (OPEN_QUESTIONS #23, AD_BOOK.md FR-A-4, AC 14).
+  | 'placeOwnAd'
+  | 'removeOwnAd'
+  | 'moveAd';
 
 /** `audits/{id}`: audited Ad Book actions (AD_BOOK.md FR-A-3, AC 12, 13). */
 export interface AuditEntry {
   id: string;
-  entityType: 'ad';
+  /** 'ad' for review and place/remove entries; 'adBook' for moveAd (entityId is the book). */
+  entityType: 'ad' | 'adBook';
   entityId: string;
   action: AuditAction;
   actorUid: string;
@@ -104,6 +113,12 @@ export interface AuditEntry {
   reason?: string;
   fromStatus?: AdStatus;
   toStatus?: AdStatus;
+  /** placeOwnAd / removeOwnAd: the book the ad went into or came out of. */
+  bookId?: string;
+  /** moveAd: the ad that moved, and its 0-based positions before and after. */
+  adId?: string;
+  fromIndex?: number;
+  toIndex?: number;
 }
 
 /** `notifications/{id}`: in-app notification for one recipient (no email). */
