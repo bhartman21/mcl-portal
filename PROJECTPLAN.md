@@ -60,13 +60,13 @@ Runnable app on Firebase Hosting (or local `ng serve`) with login, role claims/d
 - [ ] User profile document + role assignment model (see `ROLES_AND_PERMISSIONS.md`), including registration-mode lock-down switch.
 - [ ] `siteAdmin` role and admin grant rules (siteAdmin grants any level; nationalAdmin grants national/department; departmentAdmin grants department only), enforced in rules with emulator tests; one-time first-admin bootstrap makes Billy siteAdmin (decided Nov 14, 2026).
 - [ ] Detachment directory publicly readable (active entries only), including signed out.
-- [x] Seed `detachments` from R.U.D.Y.'s directory (`docs/research/MCL_Department_of_Florida_Detachments.csv`, 51 active detachments, Nov 15, 2026): #54 = **Morris F Dixon Jr.** (Clearwater); S/Sgt Ted Archambault = **#819** (Crystal River). Fix the current seed: DeLong is #1267 (not #55); #58 is Indian River and Smedley is #64; #567 is Holiday; #755 is Tamarac and Gator is #990; #1055 Lou Ehlers is not in Florida. Mark the 3 single-source rows (#549, #1072, #1476) `needsVerification: true`. Merged in PR #35 (Nov 16, 2026). **Decided Dec 9, 2026:** remove #1055 Lou Ehlers from the Florida starter list, so the list is the 51 directory detachments (OPEN_QUESTIONS #21). The app seed still has #1055 (52 rows) until B.O.B. removes it.
+- [x] Seed `detachments` from R.U.D.Y.'s directory (`docs/research/MCL_Department_of_Florida_Detachments.csv`, 51 active detachments, Nov 15, 2026): #54 = **Morris F Dixon Jr.** (Clearwater); S/Sgt Ted Archambault = **#819** (Crystal River). Fix the current seed: DeLong is #1267 (not #55); #58 is Indian River and Smedley is #64; #567 is Holiday; #755 is Tamarac and Gator is #990; #1055 Lou Ehlers is not in Florida. Mark the 3 single-source rows (#549, #1072, #1476) `needsVerification: true`. Merged in PR #35 (Nov 16, 2026). **Decided Dec 9, 2026:** remove #1055 Lou Ehlers from the Florida starter list, so the list is the 51 directory detachments (OPEN_QUESTIONS #21). Done in PR #51 (merged Dec 29, 2026, `370c0ee`): the app seed is the 51 directory detachments, with no #1055. A project that was already seeded keeps its old `detachments/dof-1055` document, because seeding only adds missing ids; if it is there, deactivate it in Admin > Detachments.
 - [ ] Admin UI: users, roles, detachments (create, edit, deactivate), registration mode.
 - [ ] Email-link sign-in completes on a different device: prompt for the email with a visible input.
 - [ ] Hide the "Continue with Google" button until Google sign-in is approved (email link only at launch).
 - [ ] In-app labels follow the current phase order (Ad Book = Phase 1, VAVS = Phase 2).
 - [x] Cleaner header per STYLE_GUIDE.md "App header layout" (Nov 15, 2026): three zones, account avatar menu with theme picker, Ribbon Rack to footer, demo-mode strip, no overflow at 1200–1440px. Merged in PRs #28 and #31 (Nov 16, 2026).
-- [x] Cost cap (decided Nov 15, 2026): Blaze plan, $20/month budget (raised from $10 on Nov 16, 2026) with alerts at $4/$10/$16/$20, and the `budget-guard` Cloud Function that detaches billing at $20. Include a dry-run test and owner steps in the Firebase setup guide. Function merged in PR #34 (Nov 16, 2026); $20 wording merged in PR #40 (Nov 25, 2026). Owner setup steps are in PR #30, which is still open.
+- [x] Cost cap (decided Nov 15, 2026): Blaze plan, $20/month budget (raised from $10 on Nov 16, 2026) with alerts at $4/$10/$16/$20, and the `budget-guard` Cloud Function that detaches billing at $20. Include a dry-run test and owner steps in the Firebase setup guide. Function merged in PR #34 (Nov 16, 2026); $20 wording merged in PR #40 (Nov 25, 2026). Owner setup steps merged in PR #30 (Nov 27, 2026).
 - [ ] Deploy pipeline (GitHub Actions → Firebase Hosting).
 - [ ] App README with run/deploy steps.
 
@@ -106,7 +106,7 @@ Runnable app on Firebase Hosting (or local `ng serve`) with login, role claims/d
 - [ ] Withdraw (submitted back to draft) and draft-only delete, enforced in rules.
 - [ ] Confirmation dialogs for destructive or final actions (delete, approve, reject, suspend user).
 - [ ] Event book form includes event date (per FR-A-4).
-- [ ] Admins can place/move/remove their own approved ad in a book; each action audited (OQ #23, decided Dec 9, 2026).
+- [x] Admins can place/move/remove their own approved ad in a book; each action audited (OQ #23, decided Dec 9, 2026). Done in PR #51 (merged Dec 29, 2026, `370c0ee`, with the review fixes for #52 and #53). Placing or removing an admin's own approved ad writes `placeOwnAd` or `removeOwnAd`. An admin who owns any ad in a book writes a `moveAd` audit for every reorder of that book, even when the ad they move belongs to someone else; an admin who owns no ad in the book reorders it without an audit.
 
 ### Acceptance criteria
 

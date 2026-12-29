@@ -62,6 +62,7 @@ draft → submitted → approved
 ```
 
 - **Submit:** validation (image required, size selected). Increments `submissionCount`.
+- **Save Draft (PR #50, merged Dec 29, 2026, `a6f66d8`, fixes #47):** the ad editor now requires artwork before it saves a draft, and shows "Please upload artwork before saving." An existing draft that already has artwork can still be saved without choosing the file again. Firestore rules and `AdBookService` still require an image only on submit, so they still accept a draft with no image.
 - **Submission limit (decided Nov 14, 2026):** max **3** submissions per ad. After the 3rd rejection the ad is locked as `rejected` (`locked: true`); member sees "submission limit reached". A department or national **administrator** can reset the lock (decided Nov 14, 2026): clears `locked`, sets `submissionCount` back to 0, ad returns to `draft`; reset is audited (who, when, reason).
 - **Withdraw:** owner may withdraw a `submitted` ad back to `draft` (attempt is not refunded, **inferred**).
 - **Delete:** owner may delete only while `draft`; never after approval.
@@ -79,6 +80,8 @@ draft → submitted → approved
 - Approvers add approved ads to book / order pages
 - Lock prevents new placements
 - **Own ad in a book (decided Dec 9, 2026, OPEN_QUESTIONS #23):** a department, national, or site admin may place, move (reorder), or remove their own approved ad in an open book. Each such action is written to `audits` in the same batch as the change. A non-admin owner, including an `adBookApprover` who is not an admin, still cannot place, move, or remove their own ad, and a non-admin who has an ad in a book still cannot reorder that book.
+- **Built (PR #51, merged Dec 29, 2026, `370c0ee`):** placing an admin's own approved ad writes `placeOwnAd` and removing it writes `removeOwnAd` (`entityType: 'ad'`, the ad id, and the book id), linked from the ad by `ads.lastAuditId`. An admin who owns any ad in a book writes a `moveAd` audit for every reorder of that book, even when the ad they move belongs to someone else; an admin who owns no ad in the book reorders it without an audit. A `moveAd` entry has `entityType: 'adBook'`, the book id, the id of the ad that moved, and its old and new positions, and is linked from the book by `adBooks.lastAuditId`. The rules reject an admin's own-ad placement or removal, or such a reorder, that is not paired with a matching new audit entry.
+- **Audit log display:** Admin > Activity loads only `audits` entries with `entityType: 'ad'`, so with Firebase the `placeOwnAd` and `removeOwnAd` entries are listed there, but `moveAd` entries are written to `audits` and not shown on that page. Local demo mode shows all three.
 
 ### FR-A-5 Print / PDF
 
@@ -107,7 +110,7 @@ See `ARCHITECTURE.md` → `ads`, `adBooks`, `adSizes`, Storage `ad-images/...`.
 11. An administrator can reset a locked ad; the member can then submit up to 3 more times, and the reset appears in the audit log.
 12. A non-admin approver cannot review their own ad; an admin can self-approve only with a reason, which is audited and notifies other admins.
 13. An admin can undo an approval or rejection with a reason; the ad returns to submitted and the submission count is unchanged.
-14. A department, national, or site admin can place, move, or remove their own approved ad in an open book, and each of those actions appears in the audit log. A non-admin owner cannot place, move, or remove their own ad, and a non-admin who has an ad in a book cannot reorder that book (decided Dec 9, 2026, OPEN_QUESTIONS #23). Enforced in the UI and Firestore rules.
+14. A department, national, or site admin can place, move, or remove their own approved ad in an open book, and each of those actions is written to `audits` (built in PR #51; see the audit log display note in FR-A-4). A non-admin owner cannot place, move, or remove their own ad, and a non-admin who has an ad in a book cannot reorder that book (decided Dec 9, 2026, OPEN_QUESTIONS #23). Enforced in the UI and Firestore rules.
 8. No payment checkout UI in MVP.
 
 ## Non-functional
