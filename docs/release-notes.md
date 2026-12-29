@@ -6,10 +6,38 @@ The portal is not live for members yet. These notes cover work saved to the proj
 
 ---
 
+## December 29, 2026 — Admins' own ads in books, #1055 removed, artwork needed to save a draft
+
+These changes were merged between 11:13 and 11:14 AM Eastern. The portal is still not live; you can try them in **Local Demo Mode**.
+
+**Your own ad in a program book**
+
+- Department Admins, National Admins, and the Site Administrator can now place, move, and remove their own approved ads in a program book.
+- Each of those actions is recorded in the **Ad Book Audit Log** as **Placed own ad in a book**, **Removed own ad from a book**, or **Moved an ad in a book (owns an ad there)**. A move is recorded when the admin has their own ad in that book, even if the ad that moved belongs to someone else.
+- Ad Book Approvers who are not admins still can't place or remove their own ad, or change the order of a book that holds their own ad. A different approver must do it.
+- If an admin wants to undo the review of their own ad while it is in an open book, they must take it out of the book first.
+- Once the portal is connected to Firebase, move records may not show in the audit log table yet. They are saved, but the page currently loads only records kept for ads. This is being checked.
+
+**Detachment directory**
+
+- **#1055 Lou Ehlers** was removed from the Florida starter list, as Billy decided on December 9. A new portal loads the 51 Department of Florida detachments.
+- If a portal's directory was already loaded before today, #1055 may still be there, because loading the starter list only adds missing detachments. An admin can press **Deactivate** on its row in **Admin → Detachments**.
+- On the **Detachment Directory** page, the **Verify**, **Edit**, and **Deactivate** buttons on a row now stay on one line.
+
+**Saving a draft ad**
+
+- **Save Draft** now needs artwork, the same as submitting. If the ad has no artwork, you will see "Please upload artwork before saving."
+
+**Guides updated**
+
+- The guides no longer say that ads, books, and the audit log are saved only in your web browser. That shared saving was built on November 28, 2026. Until the portal is connected to Firebase, it runs in **Local Demo Mode**, which still keeps data in the browser.
+
+---
+
 ## December 9, 2026: Two decisions (planning only)
 
-- **#1055 Lou Ehlers:** Billy decided to remove #1055 from the Florida starter list. The National locator lists it in Yakima, WA, and it is not on the Department of Florida district page. The Florida list is the 51 detachments in the research directory. The app still includes #1055 until it is removed.
-- **Your own ad in a book:** admins (Department Admins, National Admins, and the Site Administrator) may place, move, or remove their own approved ad in a program book. Each of those actions is recorded in the activity log. Non-admin owners still cannot place their own ad. The app does not do this yet.
+- **#1055 Lou Ehlers:** Billy decided to remove #1055 from the Florida starter list. The National locator lists it in Yakima, WA, and it is not on the Department of Florida district page. The Florida list is the 51 detachments in the research directory. The app still includes #1055 until it is removed. *(Update: #1055 was removed from the starter list on December 29, 2026. See above.)*
+- **Your own ad in a book:** admins (Department Admins, National Admins, and the Site Administrator) may place, move, or remove their own approved ad in a program book. Each of those actions is recorded in the activity log. Non-admin owners still cannot place their own ad. The app does not do this yet. *(Update: this was built on December 29, 2026. See above.)*
 
 ---
 
@@ -33,7 +61,7 @@ These changes were merged between 8:05 and 8:07 AM Eastern. The portal is still 
 
 **Detachment directory**
 
-- The starter list then had 52 rows, including #1055. On December 9, 2026 Billy decided to remove #1055, leaving the 51 Department of Florida detachments (see December 9 above).
+- The starter list then had 52 rows, including #1055. On December 9, 2026 Billy decided to remove #1055, leaving the 51 Department of Florida detachments (see December 9 above; it was removed on December 29).
 - SSgt. Ted Archambault is **#819** (Crystal River), already verified.
 - #549, #1072 and #1476 are marked **Needs Verification**. #1055 was also flagged then. It is not a Florida detachment, and Billy decided on December 9, 2026 to remove it.
 
@@ -88,7 +116,7 @@ These changes were merged between 2:39 and 2:44 PM Eastern. The portal is still 
 - The home page and VAVS page now label Ad Book as Phase 1 and VAVS as Phase 2.
 - Setup and deploy steps were written for the owner. The portal goes live once Firebase is set up.
 
-**Still not done:** ads, books, sizes, notifications, and the Ad Book audit log are still saved only in your web browser. Saving them to the shared database, and uploading ad pictures to shared storage, is planned.
+**Still not done:** ads, books, sizes, notifications, and the Ad Book audit log are still saved only in your web browser. Saving them to the shared database, and uploading ad pictures to shared storage, is planned. *(Update: this was built on November 28, 2026. Once the portal is connected to Firebase, this data is saved in the shared database and storage. Only **Local Demo Mode**, used before Firebase is connected, still keeps it in the browser.)*
 
 ## November 14, 2026 (morning) — Decisions on ads and sign-in (planning only)
 
@@ -117,7 +145,7 @@ The first version of the portal was added. It can be tried in **Local Preview** 
 - **Registration Pending Approval** and **Account Suspended** screens.
 - **Local Preview Sign-In** for testing with pretend roles.
 
-**Ad Book Studio** (ads are saved only in your web browser for now)
+**Ad Book Studio** (at this time, ads were saved only in your web browser; since November 28, 2026 they are saved in the shared database once Firebase is connected)
 
 - Make an ad: title, sponsor name, size, and artwork.
 - Upload a picture, PDF, or Word (.docx) file, up to 10 MB.

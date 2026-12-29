@@ -2,10 +2,7 @@
 
 For: Ad Book Approvers, Department Admins, National Admins, and Site Administrators.
 
-> **Please note: ads are saved only on one computer for now.**
-> Ad Book Studio keeps ads in the web browser where they were made. The **Approval Queue** only shows ads submitted in **your** browser on **your** computer. You cannot yet see ads that members submit from their own computers.
->
-> Shared saving is **planned — not available yet**.
+> **Please note:** once the portal is connected to Firebase, ads are saved in the Department's shared database, so the **Approval Queue** shows ads that members submit from any computer. Until the portal is connected to Firebase, it runs in **Local Demo Mode**, and a strip above the header says **Local Demo Mode: data stays in this browser**. In that testing mode only, Ad Book data stays in the web browser on the computer you used.
 
 ## Open the Approval Queue
 
@@ -57,6 +54,8 @@ Nobody reviews their own ad.
   3. Press **Approve My Own Ad**.
   4. You will see "Your ad was self-approved. The reason was logged and the other admins were notified."
 
+Placing your own ad in a program book is a separate step. Admins may place, move, and remove their own approved ads in a book, and each action is recorded. Ad Book Approvers who are not admins may not. See [Event books and ad sizes](./event-books-and-ad-sizes.md#your-own-ads-in-a-book).
+
 ## Undo a review (administrators only)
 
 Department Admins, National Admins, and Site Administrators see a **Reviewed Ads** section lower on the queue page. It lists approved and rejected ads. Use it if an ad was approved or rejected by mistake.
@@ -67,6 +66,8 @@ Department Admins, National Admins, and Site Administrators see a **Reviewed Ads
 4. You will see "Review undone. The ad is back in the queue as submitted."
 
 The ad goes back to **submitted**. It does not use up one of the member's submissions. If the ad was locked, undoing the rejection also unlocks it. If the ad was in an open program book, it is taken out of that book. The undo is recorded in the [audit log](./notifications-and-audit-log.md).
+
+If the ad is your own and it is in an **Open** book, you will see "This is your own ad and it is in "*book title*". Remove it from the book first, then undo." Take it out of the book first (admins can do this themselves), then undo.
 
 If an approved ad is already in a **Locked** or **Printed** book, you will see "Placed in locked book "*book title*". Remove it from the book before undoing." Reopen the book first. See [Event books and ad sizes](./event-books-and-ad-sizes.md).
 

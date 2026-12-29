@@ -2,13 +2,9 @@
 
 Ad Book Studio lets you make an ad for a Department program book. You then send it to an approver.
 
-> **Please note: your ads are saved only on this computer for now.**
-> Ad Book Studio keeps your ads in the web browser you are using. It does not send them to the Department yet.
-> - If you change computers or browsers, you will not see your ads.
-> - An approver on a different computer cannot see your ad yet.
-> - Clearing your browser history may erase your ads.
->
-> Saving ads to the Department's shared system is **planned — not available yet**.
+> **Please note: where your ads are saved.**
+> Once the portal is connected to Firebase, your ads are saved in the Department's shared system. You can see them from another computer or phone, and approvers can see them too.
+> Until the portal is connected to Firebase, it runs in **Local Demo Mode**, and a strip above the header says **Local Demo Mode: data stays in this browser**. In that testing mode only, your ads stay in the web browser on the computer you used.
 
 You must be signed in to use Ad Book Studio.
 
@@ -60,6 +56,7 @@ After you add artwork, two buttons appear:
 ## Save or submit
 
 - Press **Save Draft** to keep working later. You will see "Draft saved."
+  - The ad must have a title and artwork, the same as when you submit. If there is no title, you will see "Please enter an ad title." If there is no artwork, you will see "Please upload artwork before saving."
 - Press **Submit for Approval** when the ad is ready.
   - The ad must have a title and artwork.
   - You return to the Ad Book Studio page.

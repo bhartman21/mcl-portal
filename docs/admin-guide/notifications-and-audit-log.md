@@ -2,7 +2,7 @@
 
 For: Department Admins, National Admins, and Site Administrators.
 
-> **Please note:** notifications and the Ad Book audit log are saved only in the web browser on the computer where the action happened, like all Ad Book data. Shared saving is **planned — not available yet**.
+> **Please note:** once the portal is connected to Firebase, notifications and the Ad Book audit log are saved in the Department's shared database, so admins see the same records from any computer. Until the portal is connected to Firebase, it runs in **Local Demo Mode**, and a strip above the header says **Local Demo Mode: data stays in this browser**. In that testing mode only, Ad Book data stays in the web browser on the computer you used.
 
 ## Open the page
 
@@ -32,6 +32,13 @@ The actions are:
 | **Self-approved own ad** | An admin approved their own ad, with a reason. |
 | **Undid review** | An admin undid an approval or rejection, with a reason. |
 | **Reset submission lock** | An admin reset a locked ad. The reason is optional. |
+| **Placed own ad in a book** | An admin placed their own approved ad in a program book. |
+| **Removed own ad from a book** | An admin took their own ad out of a program book. |
+| **Moved an ad in a book (owns an ad there)** | An admin who has their own ad in a book changed the order of ads in that book. |
+
+For the three book actions, the **Status** column shows the book, for example "Book: 2026 Fall Conference Program". For a move, it also shows the positions, for example "Book: 2026 Fall Conference Program, position 3 to 2".
+
+**Moves may be missing from this table.** Once the portal is connected to Firebase, the page loads only the records kept for ads. A move is kept for the book, so it is saved but may not show in the table. In **Local Demo Mode**, moves do show. Placements and removals of an admin's own ad show either way. This is being checked.
 
 If nothing has been recorded yet, you will see "No audited actions yet."
 
