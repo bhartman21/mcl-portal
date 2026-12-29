@@ -25,7 +25,9 @@ export const DOF_DEPARTMENT: Department = {
 /**
  * Department of Florida detachment directory seed: 51 active detachments from R.U.D.Y.'s research
  * file docs/research/MCL_Department_of_Florida_Detachments.csv (Nov 15, 2026; sources: mcldof.org
- * district page and the National detachment locator), plus #1055 kept flagged (OPEN_QUESTIONS #21).
+ * district page and the National detachment locator). #1055 (Lou Ehlers) was removed Dec 9, 2026
+ * (OPEN_QUESTIONS #21, decided by Billy): it is not in the DoF directory and the National locator
+ * lists it in Yakima, WA.
  * Ids are `dof-` + the number padded to 3 digits, the same scheme DetachmentService.addDetachment uses.
  * #54 is Morris F. Dixon Jr. (confirmed Nov 9, 2026). S/Sgt Ted Archambault is #819 (Crystal River).
  * Single-source rows (#549, #1072, #1476) have needsVerification: true.
@@ -356,17 +358,6 @@ export const SEED_DETACHMENTS: Detachment[] = [
     displayName: 'Detachment #1047 — Gen. Roy S. Geiger',
     city: 'Orange Park',
     active: true,
-  },
-  {
-    id: 'dof-1055',
-    departmentId: 'dof',
-    number: '1055',
-    name: 'Sgt. Maj. Louis C. "Lou" Ehlers',
-    displayName: 'Detachment #1055 — Sgt. Maj. Louis C. "Lou" Ehlers',
-    city: 'Florida',
-    active: true,
-    needsVerification: true,
-    notes: 'Not in the DoF directory; the National locator lists #1055 as Yakima, WA (R.U.D.Y., Nov 15, 2026). Kept flagged until Billy decides (OPEN_QUESTIONS #21).',
   },
   {
     id: 'dof-1058',

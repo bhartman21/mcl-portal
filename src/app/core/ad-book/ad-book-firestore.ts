@@ -356,9 +356,11 @@ export function placeAdBatch(
   db: Firestore,
   book: Pick<AdBook, 'id' | 'adIds'>,
   adId: string,
-  ownerUid: string
+  ownerUid: string,
+  ownAdAudit?: Actor
 ): WriteBatch {
   const batch = writeBatch(db);
+  const auditRef = ownAdAudit ? doc(collection(db, 'audits')) : undefined;
   batch.update(
     doc(db, 'adBooks', book.id),
     'adIds',
@@ -368,8 +370,36 @@ export function placeAdBatch(
     'updatedAt',
     serverTimestamp()
   );
-  batch.update(doc(db, 'ads', adId), { bookId: book.id, updatedAt: serverTimestamp() });
+  batch.update(doc(db, 'ads', adId), {
+    bookId: book.id,
+    ...(auditRef ? { lastAuditId: auditRef.id } : {}),
+    updatedAt: serverTimestamp(),
+  });
+  if (auditRef && ownAdAudit) {
+    batch.set(auditRef, ownAdAuditDoc('placeOwnAd', ownAdAudit, adId, book.id));
+  }
   return batch;
+}
+
+/**
+ * The audits/{id} doc for an admin's own-ad action (OPEN_QUESTIONS #23, decided Dec 9, 2026).
+ * placeOwnAd / removeOwnAd: entityType 'ad', entityId = the ad, bookId = the book.
+ */
+function ownAdAuditDoc(
+  action: 'placeOwnAd' | 'removeOwnAd',
+  actor: Actor,
+  adId: string,
+  bookId: string
+): DocumentData {
+  return {
+    entityType: 'ad',
+    entityId: adId,
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    at: serverTimestamp(),
+    bookId,
+  };
 }
 
 /**
@@ -380,9 +410,11 @@ export function unplaceAdBatch(
   db: Firestore,
   book: Pick<AdBook, 'id' | 'adIds'>,
   adId: string,
-  ownerUid: string
+  ownerUid: string,
+  ownAdAudit?: Actor
 ): WriteBatch {
   const batch = writeBatch(db);
+  const auditRef = ownAdAudit ? doc(collection(db, 'audits')) : undefined;
   batch.update(
     doc(db, 'adBooks', book.id),
     'adIds',
@@ -392,13 +424,54 @@ export function unplaceAdBatch(
     'updatedAt',
     serverTimestamp()
   );
-  batch.update(doc(db, 'ads', adId), { bookId: deleteField(), updatedAt: serverTimestamp() });
+  batch.update(doc(db, 'ads', adId), {
+    bookId: deleteField(),
+    ...(auditRef ? { lastAuditId: auditRef.id } : {}),
+    updatedAt: serverTimestamp(),
+  });
+  if (auditRef && ownAdAudit) {
+    batch.set(auditRef, ownAdAuditDoc('removeOwnAd', ownAdAudit, adId, book.id));
+  }
   return batch;
 }
 
-export function reorderBookBatch(db: Firestore, bookId: string, adIds: string[]): WriteBatch {
+/** The ad moved by an audited reorder, and where it went (positions are 0-based). */
+export interface BookMove {
+  adId: string;
+  fromIndex: number;
+  toIndex: number;
+}
+
+/**
+ * Reorder a book. An admin who owns an ad in the book passes `audit` (the actor and the move):
+ * the book gets `lastAuditId` and an audits/{id} `moveAd` doc is written in the same batch.
+ */
+export function reorderBookBatch(
+  db: Firestore,
+  bookId: string,
+  adIds: string[],
+  audit?: { actor: Actor; move: BookMove }
+): WriteBatch {
   const batch = writeBatch(db);
-  batch.update(doc(db, 'adBooks', bookId), { adIds, updatedAt: serverTimestamp() });
+  const auditRef = audit ? doc(collection(db, 'audits')) : undefined;
+  batch.update(doc(db, 'adBooks', bookId), {
+    adIds,
+    ...(auditRef ? { lastAuditId: auditRef.id } : {}),
+    updatedAt: serverTimestamp(),
+  });
+  if (auditRef && audit) {
+    batch.set(auditRef, {
+      entityType: 'adBook',
+      entityId: bookId,
+      action: 'moveAd',
+      actorUid: audit.actor.uid,
+      actorName: audit.actor.name,
+      at: serverTimestamp(),
+      adId: audit.move.adId,
+      fromIndex: audit.move.fromIndex,
+      toIndex: audit.move.toIndex,
+    });
+  }
   return batch;
 }
 

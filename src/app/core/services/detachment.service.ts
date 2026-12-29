@@ -25,7 +25,8 @@ function byName(a: Detachment, b: Detachment): number {
 }
 
 // v2 (Nov 15, 2026): corrected 52-row seed; demo browsers holding the old 8-row v1 copy re-seed.
-const STORAGE_DETACHMENTS_KEY = 'mcl_portal_detachments_v2';
+// v3 (Dec 9, 2026): #1055 removed (51 rows); demo browsers holding the v2 copy re-seed.
+const STORAGE_DETACHMENTS_KEY = 'mcl_portal_detachments_v3';
 
 @Injectable({ providedIn: 'root' })
 export class DetachmentService {

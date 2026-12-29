@@ -425,6 +425,27 @@ export class AdBookService {
     return entry;
   }
 
+  /** Demo mode: an admin's own-ad place / remove / move, logged like the Firestore audits doc. */
+  private writeLocalOwnAdAudit(
+    action: 'placeOwnAd' | 'removeOwnAd' | 'moveAd',
+    at: string,
+    fields: Pick<AuditEntry, 'entityId'> &
+      Partial<Pick<AuditEntry, 'entityType' | 'bookId' | 'adId' | 'fromIndex' | 'toIndex'>>
+  ): AuditEntry {
+    const entry: AuditEntry = {
+      id: newId('audit'),
+      entityType: 'ad',
+      action,
+      actorUid: this.actor().uid,
+      actorName: this.actor().name,
+      at,
+      ...fields,
+    };
+    this._audits.update((list) => [entry, ...list]);
+    this.saveLocal();
+    return entry;
+  }
+
   /** Demo mode: every other active department/national/site admin. */
   private otherAdminUidsLocal(): string[] {
     const me = this.auth.user()?.uid;
@@ -793,9 +814,9 @@ export class AdBookService {
     }
     const placed = this.bookContaining(id);
     if (placed && this.isOwnAd(ad)) {
-      // #45: nobody takes their own ad out of a book, and undo would.
+      // Undo would take it out of the book, which is its own audited step for your own ad.
       throw new Error(
-        `This is your own ad and it is in "${placed.title}". A different approver must remove it from the book before you undo.`
+        `This is your own ad and it is in "${placed.title}". Remove it from the book first, then undo.`
       );
     }
 
@@ -964,7 +985,8 @@ export class AdBookService {
     if (ad.status !== 'approved') {
       throw new Error('Only approved ads can be placed into a book.');
     }
-    if (this.isOwnAd(ad)) {
+    const own = this.isOwnAd(ad);
+    if (own && !this.isDeptOrHigherAdmin()) {
       throw new Error("You can't place your own ad in a book. A different approver must place it.");
     }
     if (book.adIds.includes(adId)) return Promise.resolve();
@@ -973,8 +995,11 @@ export class AdBookService {
       throw new Error(`This ad is already in "${other.title}". Remove it from that book first.`);
     }
 
-    if (this.db) return this.commit(placeAdBatch(this.db, book, adId, ad.createdBy));
+    if (this.db) {
+      return this.commit(placeAdBatch(this.db, book, adId, ad.createdBy, own ? this.actor() : undefined));
+    }
     const now = new Date().toISOString();
+    if (own) this.writeLocalOwnAdAudit('placeOwnAd', now, { entityId: adId, bookId });
     this._adBooks.update((books) =>
       books.map((b) => (b.id === bookId ? { ...b, adIds: [...b.adIds, adId], updatedAt: now } : b))
     );
@@ -983,9 +1008,21 @@ export class AdBookService {
     return Promise.resolve();
   }
 
-  /** Approved ads the current user may place (issue #43: never their own). */
+  /**
+   * Approved ads the current user may place: anyone's but their own (issue #43), except that a
+   * department, national, or site admin may place their own, audited (OPEN_QUESTIONS #23).
+   */
   canPlaceAd(ad: AdItem): boolean {
-    return ad.status === 'approved' && this.canApprove() && !this.isOwnAd(ad);
+    return (
+      ad.status === 'approved' &&
+      this.canApprove() &&
+      (!this.isOwnAd(ad) || this.isDeptOrHigherAdmin())
+    );
+  }
+
+  /** Taking an ad out of a book: not your own, unless you are an admin (audited). */
+  canRemoveAdFromBook(ad: AdItem): boolean {
+    return !this.isOwnAd(ad) || this.isDeptOrHigherAdmin();
   }
 
   removeAdFromBook(bookId: string, adId: string): Promise<void> {
@@ -994,14 +1031,18 @@ export class AdBookService {
     if (!book || !book.adIds.includes(adId)) return Promise.resolve();
     const ad = this.getAdById(adId);
     if (!ad) throw new Error('Ad not found.');
-    if (this.isOwnAd(ad)) {
+    const own = this.isOwnAd(ad);
+    if (own && !this.isDeptOrHigherAdmin()) {
       throw new Error("You can't remove your own ad from a book. A different approver must do it.");
     }
     if (book.status === 'locked' || book.status === 'printed') {
       throw new Error('Reopen this book before removing ads from it.');
     }
-    if (this.db) return this.commit(unplaceAdBatch(this.db, book, adId, ad.createdBy));
+    if (this.db) {
+      return this.commit(unplaceAdBatch(this.db, book, adId, ad.createdBy, own ? this.actor() : undefined));
+    }
     const now = new Date().toISOString();
+    if (own) this.writeLocalOwnAdAudit('removeOwnAd', now, { entityId: adId, bookId });
     this._adBooks.update((books) =>
       books.map((b) =>
         b.id === bookId ? { ...b, adIds: b.adIds.filter((id) => id !== adId), updatedAt: now } : b
@@ -1015,8 +1056,9 @@ export class AdBookService {
   }
 
   /**
-   * #46: page order follows adIds, so nobody who owns an ad in a book may reorder that book
-   * (firestore.rules checks book.ownerCounts).
+   * #46: page order follows adIds, so a non-admin who owns an ad in a book may not reorder it
+   * (firestore.rules checks book.ownerCounts). An admin may, and the reorder is audited
+   * (OPEN_QUESTIONS #23); use canReorderBook for that.
    */
   ownsAdInBook(book: Pick<AdBook, 'adIds' | 'ownerCounts'>): boolean {
     const uid = this.auth.user()?.uid;
@@ -1028,11 +1070,17 @@ export class AdBookService {
     });
   }
 
+  /** May the current user reorder this book: unless they own an ad in it and are not an admin. */
+  canReorderBook(book: Pick<AdBook, 'adIds' | 'ownerCounts'>): boolean {
+    return !this.ownsAdInBook(book) || this.isDeptOrHigherAdmin();
+  }
+
   moveAdInBook(bookId: string, adId: string, direction: -1 | 1): Promise<void> {
     this.requireBookEditor('reorder a book');
     const book = this.getBookById(bookId);
     if (!book || book.status === 'locked' || book.status === 'printed') return Promise.resolve();
-    if (this.ownsAdInBook(book)) {
+    const ownsInBook = this.ownsAdInBook(book);
+    if (ownsInBook && !this.isDeptOrHigherAdmin()) {
       throw new Error(
         'You have your own ad in this book, so a different approver must set the page order.'
       );
@@ -1044,7 +1092,20 @@ export class AdBookService {
     const copy = [...book.adIds];
     [copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]];
 
-    if (this.db) return this.commit(reorderBookBatch(this.db, bookId, copy));
+    // An admin who owns an ad in this book is audited (the rules require it).
+    const move = { adId, fromIndex: idx, toIndex: nextIdx };
+    if (this.db) {
+      return this.commit(
+        reorderBookBatch(this.db, bookId, copy, ownsInBook ? { actor: this.actor(), move } : undefined)
+      );
+    }
+    if (ownsInBook) {
+      this.writeLocalOwnAdAudit('moveAd', new Date().toISOString(), {
+        entityType: 'adBook',
+        entityId: bookId,
+        ...move,
+      });
+    }
     this._adBooks.update((books) =>
       books.map((b) =>
         b.id === bookId ? { ...b, adIds: copy, updatedAt: new Date().toISOString() } : b

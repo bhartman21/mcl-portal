@@ -50,8 +50,8 @@ async function csvRows(): Promise<{ number: string; name: string; city: string; 
 const byNumber = (n: string) => SEED_DETACHMENTS.find((d) => d.number === n);
 
 describe('SEED_DETACHMENTS (DoF directory seed)', () => {
-  it('has the 51 directory detachments plus #1055 (52 rows), all active in the dof department', () => {
-    expect(SEED_DETACHMENTS.length).toBe(52);
+  it('has exactly the 51 directory detachments, all active in the dof department', () => {
+    expect(SEED_DETACHMENTS.length).toBe(51);
     expect(SEED_DETACHMENTS.every((d) => d.departmentId === 'dof' && d.active)).toBe(true);
   });
 
@@ -78,12 +78,17 @@ describe('SEED_DETACHMENTS (DoF directory seed)', () => {
       expect(!!d!.needsVerification, `#${r.number} flag`).toBe(r.confidence !== 'Verified');
     }
     const csvNumbers = new Set(rows.map((r) => r.number));
-    expect(SEED_DETACHMENTS.filter((d) => !csvNumbers.has(d.number)).map((d) => d.number)).toEqual(['1055']);
+    expect(SEED_DETACHMENTS.filter((d) => !csvNumbers.has(d.number)).map((d) => d.number)).toEqual([]);
   });
 
-  it('flags exactly #549, #1072, #1476 (single source) and #1055 (OPEN_QUESTIONS #21)', () => {
+  it('flags exactly #549, #1072, #1476 (single source)', () => {
     const flagged = SEED_DETACHMENTS.filter((d) => d.needsVerification).map((d) => d.number);
-    expect(flagged.sort()).toEqual(['1055', '1072', '1476', '549']);
+    expect(flagged.sort()).toEqual(['1072', '1476', '549']);
+  });
+
+  it('#1055 (Lou Ehlers) is not in the Florida seed (OPEN_QUESTIONS #21, decided Dec 9, 2026)', () => {
+    expect(byNumber('1055')).toBeUndefined();
+    expect(SEED_DETACHMENTS.some((d) => d.id === 'dof-1055' || d.name.includes('Ehlers'))).toBe(false);
   });
 
   it('#54 is Morris F. Dixon Jr. (Clearwater), id dof-054, verified', () => {

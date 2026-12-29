@@ -68,6 +68,11 @@
                 Your own approved ads aren't listed here. A different approver must place them.
               </p>
             }
+            @if (b.status === 'open' && ownPlaceableAds().length > 0) {
+              <p class="mcl-muted small mb-2" data-testid="own-ads-audited-note">
+                You can place your own approved ads as an admin. Each one is recorded in the audit log.
+              </p>
+            }
             @if (b.status !== 'open') {
               <p class="mcl-muted small mb-0">
                 This book is <strong>{{ b.status }}</strong>. Reopen it to add or reorder ads.
@@ -95,7 +100,13 @@
         <div class="col-lg-7">
           <div class="mcl-card mcl-card-navy p-4 h-100">
             <h2 class="h6 fw-bold mb-3">Placed Ads ({{ placedAds().length }})</h2>
-            @if (b.status === 'open' && ownsAdInBook() && placedAds().length > 1) {
+            @if (b.status === 'open' && ownActionsAudited()) {
+              <p class="mcl-muted small mb-2" data-testid="own-ad-audited-note">
+                You have your own ad in this book. As an admin you can move or remove it; each move,
+                placement, and removal is recorded in the audit log.
+              </p>
+            }
+            @if (b.status === 'open' && reorderBlocked() && placedAds().length > 1) {
               <p class="mcl-muted small mb-2" data-testid="own-ad-order-note">
                 You have your own ad in this book, so a different approver must set the page order.
               </p>
@@ -117,9 +128,9 @@
                         <button
                           type="button"
                           class="btn btn-outline-secondary"
-                          [title]="ownsAdInBook() ? reorderBlockedTitle : 'Move up'"
-                          [attr.aria-label]="ownsAdInBook() ? reorderBlockedTitle : 'Move up'"
-                          [disabled]="ownsAdInBook()"
+                          [title]="reorderBlocked() ? reorderBlockedTitle : 'Move up'"
+                          [attr.aria-label]="reorderBlocked() ? reorderBlockedTitle : 'Move up'"
+                          [disabled]="reorderBlocked()"
                           (click)="move(item.ad.id, -1)"
                         >
                           <i class="bi bi-arrow-up"></i>
@@ -127,9 +138,9 @@
                         <button
                           type="button"
                           class="btn btn-outline-secondary"
-                          [title]="ownsAdInBook() ? reorderBlockedTitle : 'Move down'"
-                          [attr.aria-label]="ownsAdInBook() ? reorderBlockedTitle : 'Move down'"
-                          [disabled]="ownsAdInBook()"
+                          [title]="reorderBlocked() ? reorderBlockedTitle : 'Move down'"
+                          [attr.aria-label]="reorderBlocked() ? reorderBlockedTitle : 'Move down'"
+                          [disabled]="reorderBlocked()"
                           (click)="move(item.ad.id, 1)"
                         >
                           <i class="bi bi-arrow-down"></i>
@@ -137,9 +148,9 @@
                         <button
                           type="button"
                           class="btn btn-outline-danger"
-                          [title]="adBook.isOwnAd(item.ad) ? 'A different approver must remove your own ad' : 'Remove from book'"
-                          [attr.aria-label]="adBook.isOwnAd(item.ad) ? 'A different approver must remove your own ad' : 'Remove from book'"
-                          [disabled]="adBook.isOwnAd(item.ad)"
+                          [title]="removeBlocked(item.ad) ? 'A different approver must remove your own ad' : 'Remove from book'"
+                          [attr.aria-label]="removeBlocked(item.ad) ? 'A different approver must remove your own ad' : 'Remove from book'"
+                          [disabled]="removeBlocked(item.ad)"
                           (click)="remove(item.ad.id)"
                         >
                           <i class="bi bi-x-lg"></i>

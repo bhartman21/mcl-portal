@@ -287,10 +287,37 @@ service cloud.firestore {
         return request.resource.data.get('ownerCounts', {});
       }
 
+      // #53: adBooks.lastAuditId is the link to the latest moveAd audit. It changes only in an
+      // audited reorder (reordersOnly), never in any other book write.
+      function lastAuditUnchanged() {
+        return request.resource.data.get('lastAuditId', '') == resource.data.get('lastAuditId', '');
+      }
+
       function countsChangeBy(uid, delta) {
         return newCounts().diff(oldCounts()).affectedKeys().hasOnly([uid])
           && newCounts().get(uid, 0) == oldCounts().get(uid, 0) + delta
           && newCounts().get(uid, 0) >= 0;
+      }
+
+      // Own-ad actions (decided Dec 9, 2026): an admin (department, national, or site) may place,
+      // move, or remove their own approved ad. The same batch must create a fresh audits/{id}
+      // doc, linked from the ad (ads.lastAuditId) or, for a reorder, from the book
+      // (adBooks.lastAuditId); the audits create rule validates its contents.
+      function freshAuditAfter(auditId, action, entityId) {
+        let path = /databases/$(database)/documents/audits/$(auditId);
+        let audit = getAfter(path).data;
+        return auditId is string
+          && auditId != ''
+          && !exists(path)
+          && audit.action == action
+          && audit.entityId == entityId
+          && audit.actorUid == request.auth.uid;
+      }
+
+      function ownAdActionAudited(ad, adId, action) {
+        return isDeptOrHigherAdmin()
+          && freshAuditAfter(ad.get('lastAuditId', ''), action, adId)
+          && getAfter(/databases/$(database)/documents/audits/$(ad.lastAuditId)).data.bookId == bookId;
       }
 
       // Issue #4: one approved ad appended to an open book, paired (same batch) with
@@ -306,8 +333,9 @@ service cloud.firestore {
           && request.resource.data.status == 'open'
           && ad.status == 'approved'
           && ad.get('bookId', '') == bookId
-          // Issue #43: nobody places their own ad.
-          && ad.createdBy != request.auth.uid
+          // Issue #43: nobody places their own ad, except an admin with an audit entry (Dec 9, 2026).
+          && (ad.createdBy != request.auth.uid || ownAdActionAudited(ad, adId, 'placeOwnAd'))
+          && lastAuditUnchanged()
           && countsChangeBy(ad.createdBy, 1);
       }
 
@@ -322,17 +350,22 @@ service cloud.firestore {
           && newIds() == oldIds().removeAll(removed)
           && existsAfter(adPath)
           && ad.get('bookId', '') != bookId
-          && ad.createdBy != request.auth.uid
+          // Never by the ad's owner, except an admin with an audit entry (Dec 9, 2026).
+          && (ad.createdBy != request.auth.uid || ownAdActionAudited(ad, removed[0], 'removeOwnAd'))
+          && lastAuditUnchanged()
           && countsChangeBy(ad.createdBy, -1);
       }
 
       // Issue #46: page order follows adIds, so a reorder (same ids, new order) is refused to
-      // anyone who owns an ad in this book.
+      // anyone who owns an ad in this book, except an admin whose reorder is audited (Dec 9, 2026).
       function reordersOnly() {
         return newIds().size() == oldIds().size()
           && newIds().toSet() == oldIds().toSet()
           && newCounts() == oldCounts()
-          && oldCounts().get(request.auth.uid, 0) == 0;
+          && ((oldCounts().get(request.auth.uid, 0) == 0 && lastAuditUnchanged())
+              || (isDeptOrHigherAdmin()
+                  && !lastAuditUnchanged()
+                  && freshAuditAfter(request.resource.data.get('lastAuditId', ''), 'moveAd', bookId)));
       }
 
       allow read: if isActiveUser() && (
@@ -344,10 +377,11 @@ service cloud.firestore {
       allow create: if isBookEditor()
         && request.resource.data.status in bookStatuses()
         && request.resource.data.get('adIds', []) == []
-        && request.resource.data.get('ownerCounts', {}) == {};
+        && request.resource.data.get('ownerCounts', {}) == {}
+        && !('lastAuditId' in request.resource.data);
       allow update: if isBookEditor()
         && request.resource.data.status in bookStatuses()
-        && ((newIds() == oldIds() && newCounts() == oldCounts())
+        && ((newIds() == oldIds() && newCounts() == oldCounts() && lastAuditUnchanged())
             || (!frozen() && (appendsOnePlacedAd() || removesOneUnplacedAd() || reordersOnly())));
       allow delete: if isBookEditor();
     }
@@ -429,6 +463,12 @@ service cloud.firestore {
           && audit.entityType == 'ad'
           && audit.entityId == adId
           && audit.actorUid == request.auth.uid;
+      }
+
+      // auditedAs, plus the audit names the book being placed into or removed from.
+      function auditedOwnPlacement(action, bookId) {
+        return auditedAs(action)
+          && getAfter(/databases/$(database)/documents/audits/$(request.resource.data.lastAuditId)).data.get('bookId', '') == bookId;
       }
 
       // After this write, the book named by the ad's old bookId still lists the ad.
@@ -555,6 +595,26 @@ service cloud.firestore {
           || (absent('bookId') && !stillPlacedAfter() && !placedInLockedBook())
         );
 
+      // Dec 9, 2026: an admin (department, national, or site) places or removes their own approved
+      // ad. Same shape as above plus a fresh audits/{lastAuditId} (placeOwnAd / removeOwnAd) for
+      // this ad and book, written in the same batch.
+      allow update: if oldStatus() == 'approved' && newStatus() == 'approved'
+        && isOwner() && isDeptOrHigherAdmin()
+        && changedKeys().hasOnly(['bookId', 'updatedAt', 'lastAuditId'])
+        && changedKeys().hasAll(['bookId', 'lastAuditId'])
+        && (
+          // place
+          (resource.data.get('bookId', '') == ''
+            && request.resource.data.bookId is string
+            && existsAfter(/databases/$(database)/documents/adBooks/$(request.resource.data.bookId))
+            && getAfter(/databases/$(database)/documents/adBooks/$(request.resource.data.bookId)).data.status == 'open'
+            && adId in getAfter(/databases/$(database)/documents/adBooks/$(request.resource.data.bookId)).data.get('adIds', [])
+            && auditedOwnPlacement('placeOwnAd', request.resource.data.bookId))
+          // remove
+          || (absent('bookId') && !stillPlacedAfter() && !placedInLockedBook()
+            && auditedOwnPlacement('removeOwnAd', resource.data.get('bookId', '')))
+        );
+
       // Admin lock reset (AD_BOOK.md FR-A-3, AC 11): clears locked, submissionCount = 0, back to
       // draft, audited (who, when, reason).
       allow update: if isLocked() && newStatus() == 'draft'
@@ -572,24 +632,81 @@ service cloud.firestore {
       allow delete: if resource.data.status == 'draft' && isOwner() && isActiveUser();
     }
 
-    // ---------- audits (Ad Book review decisions; admins only, immutable) ----------
+    // ---------- audits (Ad Book review decisions and own-ad book actions; admins only, immutable) ----------
     match /audits/{auditId} {
+      // Review decisions (selfApprove, undoReview, lockReset): written in the same batch as the ad
+      // change it records (ads.lastAuditId == auditId).
+      function reviewAuditOk(a) {
+        return a.entityType == 'ad'
+          && a.action in ['selfApprove', 'undoReview', 'lockReset']
+          && !('bookId' in a) && !('adId' in a) && !('fromIndex' in a) && !('toIndex' in a)
+          // Reason is required for self-approval and undo; optional for a lock reset.
+          && (a.action == 'lockReset' || a.get('reason', '').trim().size() > 0)
+          && getAfter(/databases/$(database)/documents/ads/$(a.entityId)).data.get('lastAuditId', null) == auditId;
+      }
+
+      // Own-ad place / remove by an admin (Dec 9, 2026): the ad is the actor's own, approved, and
+      // its bookId changes as the action says, in the same batch (ads.lastAuditId == auditId).
+      function ownPlacementAuditOk(a) {
+        let before = get(/databases/$(database)/documents/ads/$(a.entityId)).data;
+        let after = getAfter(/databases/$(database)/documents/ads/$(a.entityId)).data;
+        return a.entityType == 'ad'
+          && a.action in ['placeOwnAd', 'removeOwnAd']
+          && a.bookId is string
+          && a.bookId != ''
+          && !('adId' in a) && !('fromIndex' in a) && !('toIndex' in a)
+          && before.createdBy == request.auth.uid
+          && after.createdBy == request.auth.uid
+          && after.status == 'approved'
+          && after.get('lastAuditId', null) == auditId
+          && (a.action == 'placeOwnAd'
+                ? (before.get('bookId', '') == '' && after.get('bookId', '') == a.bookId)
+                : (before.get('bookId', '') == a.bookId && after.get('bookId', '') == ''));
+      }
+
+      // An admin who owns an ad in a book reorders it: adId moved from fromIndex to toIndex, and the
+      // book carries lastAuditId == auditId in the same batch.
+      function moveAuditOk(a) {
+        let bookPath = /databases/$(database)/documents/adBooks/$(a.entityId);
+        let before = get(bookPath).data;
+        let after = getAfter(bookPath).data;
+        let oldIds = before.get('adIds', []);
+        // Issue #52: the new order is the old order with only adId taken out of fromIndex and put
+        // back at toIndex. Equivalent check: the same number of ads, adId at toIndex, and the
+        // others (rest) in exactly their old order.
+        let rest = oldIds.removeAll([a.adId]);
+        let newIds = after.get('adIds', []);
+        return a.entityType == 'adBook'
+          && a.action == 'moveAd'
+          && a.adId is string
+          && a.fromIndex is int
+          && a.toIndex is int
+          && a.fromIndex >= 0
+          && a.toIndex >= 0
+          && a.fromIndex != a.toIndex
+          && !('bookId' in a)
+          && before.get('ownerCounts', {}).get(request.auth.uid, 0) > 0
+          && oldIds[a.fromIndex] == a.adId
+          && rest.size() == oldIds.size() - 1
+          && newIds.size() == oldIds.size()
+          && newIds[a.toIndex] == a.adId
+          && newIds.removeAll([a.adId]) == rest
+          && after.get('lastAuditId', null) == auditId;
+      }
+
       allow read: if isDeptOrHigherAdmin();
-      // Must be written in the same batch as the ad change it records (ads.lastAuditId == auditId).
       allow create: if isDeptOrHigherAdmin()
         && request.resource.data.keys().hasOnly(
-             ['entityType', 'entityId', 'action', 'actorUid', 'actorName', 'at', 'reason', 'fromStatus', 'toStatus'])
+             ['entityType', 'entityId', 'action', 'actorUid', 'actorName', 'at', 'reason', 'fromStatus', 'toStatus',
+              'bookId', 'adId', 'fromIndex', 'toIndex'])
         && request.resource.data.keys().hasAll(['entityType', 'entityId', 'action', 'actorUid', 'at'])
-        && request.resource.data.entityType == 'ad'
-        && request.resource.data.action in ['selfApprove', 'undoReview', 'lockReset']
+        && request.resource.data.entityId is string
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.at == request.time
         && request.resource.data.get('reason', '') is string
-        // Reason is required for self-approval and undo; optional for a lock reset.
-        && (request.resource.data.action == 'lockReset'
-            || request.resource.data.get('reason', '').trim().size() > 0)
-        && getAfter(/databases/$(database)/documents/ads/$(request.resource.data.entityId))
-             .data.get('lastAuditId', null) == auditId;
+        && (reviewAuditOk(request.resource.data)
+            || ownPlacementAuditOk(request.resource.data)
+            || moveAuditOk(request.resource.data));
       allow update, delete: if false;
     }
 

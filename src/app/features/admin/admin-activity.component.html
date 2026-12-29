@@ -74,8 +74,8 @@
                 <td class="small text-nowrap">{{ a.at | date: 'short' }}</td>
                 <td class="small">{{ a.actorName || a.actorUid }}</td>
                 <td class="small">{{ actionLabel(a.action) }}</td>
-                <td class="small">{{ adTitle(a.entityId) }}</td>
-                <td class="small text-nowrap">{{ a.fromStatus }} &rarr; {{ a.toStatus }}</td>
+                <td class="small">{{ auditAdTitle(a) }}</td>
+                <td class="small text-nowrap">{{ auditDetail(a) }}</td>
                 <td class="small">{{ a.reason || '—' }}</td>
               </tr>
             }
