@@ -116,6 +116,17 @@ export class AdEditorComponent implements OnInit {
     this.posY.set(ad.position.y);
   }
 
+  /**
+   * Artwork is present when a new file was chosen in this session, or the saved ad already has
+   * one. The saved ad is checked by `imagePath` (Firebase Storage) or `imageUrl` (local demo
+   * mode), not by the resolved display URL, which can still be loading (issue #47).
+   */
+  private hasArtwork(): boolean {
+    if (this.pendingImage || this.imageUrl()) return true;
+    const ad = this.existingAd();
+    return !!ad && !!(ad.imagePath || ad.imageUrl);
+  }
+
   /** Saved image: the editor follows the ad (Storage URLs resolve after the ad loads). */
   readonly displayUrl = computed(() => this.imageUrl() ?? this.existingAd()?.imageUrl);
 
@@ -263,6 +274,12 @@ export class AdEditorComponent implements OnInit {
 
     if (!this.title.trim()) {
       this.errorMsg.set('Please enter an ad title.');
+      return null;
+    }
+
+    // Issue #47: the Upload Artwork label is marked required, so Save Draft needs artwork too.
+    if (!this.hasArtwork()) {
+      this.errorMsg.set('Please upload artwork before saving.');
       return null;
     }
 
