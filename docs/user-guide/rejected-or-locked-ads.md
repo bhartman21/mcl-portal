@@ -15,7 +15,7 @@ An approver may ask you to fix something in your ad. This is called a rejection.
 1. Press **Edit** on the rejected ad.
 2. At the top, a yellow box shows **Approver Notes:** with what to fix.
 3. Make the changes. For example, upload a sharper picture.
-4. Press **Save Draft**. The ad goes back to **draft**.
+4. Press **Save Draft**. The ad goes back to **draft**. The ad still needs artwork. If it has none, you will see "Please upload artwork before saving."
 5. Press **Submit for Approval** when you are ready.
 
 You can also press **Submit** on the ad in the **My Ads** list.

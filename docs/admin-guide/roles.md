@@ -11,10 +11,10 @@ These are the role names shown in **Users & Roles**.
 | Role | What it lets the person do today |
 |------|----------------------------------|
 | **MCL Member** | Sign in. Make, save, submit, withdraw, and delete (drafts only) their own ads in Ad Book Studio. See **Open** program books. Open the VAVS Tracker page (a placeholder for now). |
-| **Ad Book Approver** | Everything a member can do. Also: the **Approval Queue** (approve and reject other people's ads), **Ad Sizes**, **New Event Book**, the **Book Controls** on each program book, and seeing books that are not open. |
+| **Ad Book Approver** | Everything a member can do. Also: the **Approval Queue** (approve and reject other people's ads), **Ad Sizes**, **New Event Book**, the **Book Controls** on each program book, and seeing books that are not open. An approver who is not also an admin can't place or remove their own ad in a book, or change the order of a book that holds their own ad. |
 | **Detachment VAVS Rep** | Same as a member today. You must pick one detachment for this role. The VAVS rep tools are **planned — not available yet**. |
 | **Department VAVS Rep** | Same as a member today. The VAVS rep tools are **planned — not available yet**. |
-| **Department Admin** | Everything an Ad Book Approver can do. Also: approve their own ad with a reason, **Undo Review**, **Reset Lock**, and the **Admin** menu (**Users & Roles**, **Detachments**, **Activity**, **Registration Settings**). |
+| **Department Admin** | Everything an Ad Book Approver can do. Also: approve their own ad with a reason, and (unlike an approver) place, move, and remove their own approved ad in a program book (each action is recorded in the audit log), **Undo Review**, **Reset Lock**, and the **Admin** menu (**Users & Roles**, **Detachments**, **Activity**, **Registration Settings**). |
 | **National Admin** | Same as Department Admin today. |
 | **Site Administrator** | Same as National Admin. It is the top role, for the site owner. |
 

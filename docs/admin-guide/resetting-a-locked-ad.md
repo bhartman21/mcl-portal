@@ -2,7 +2,7 @@
 
 For: Department Admins, National Admins, and Site Administrators. Ad Book Approvers can't reset locks.
 
-> **Please note:** like all Ad Book data, locked ads are saved only in the web browser where they were made. You can only reset ads you can see on your own computer. Shared saving is **planned — not available yet**.
+> **Please note:** once the portal is connected to Firebase, ads are saved in the Department's shared database, so you can see and reset locked ads from any computer. Until the portal is connected to Firebase, it runs in **Local Demo Mode**, and a strip above the header says **Local Demo Mode: data stays in this browser**. In that testing mode only, Ad Book data stays in the web browser on the computer you used.
 
 ## What a locked ad is
 

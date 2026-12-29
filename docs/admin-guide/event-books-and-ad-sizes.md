@@ -2,7 +2,7 @@
 
 For: Ad Book Approvers, Department Admins, National Admins, and Site Administrators.
 
-> **Please note:** like ads, program books and ad sizes are saved only in the web browser on the computer you used. Shared saving is planned.
+> **Please note:** once the portal is connected to Firebase, program books and ad sizes are saved in the Department's shared database, so everyone sees the same books. Until the portal is connected to Firebase, it runs in **Local Demo Mode**, and a strip above the header says **Local Demo Mode: data stays in this browser**. In that testing mode only, Ad Book data stays in the web browser on the computer you used.
 
 ## Program books
 
@@ -33,6 +33,18 @@ A program book holds approved ads for one event, such as the Department conventi
 5. The ad appears under **Placed Ads**.
 
 Only approved ads can be placed. If none are waiting, you will see "No unplaced approved ads available. Approve submitted ads in the Approval Queue first."
+
+### Your own ads in a book
+
+**Ad Book Approvers (who are not admins):** you can't place your own approved ad in a book. It is not in the **Place Approved Ad** list, and a note says: "Your own approved ads aren't listed here. A different approver must place them." If your own ad is already in a book, a different approver must remove it. While your own ad is in an **Open** book, the up and down arrows on every row are turned off for you, and so is the X on your own ad. A note says: "You have your own ad in this book, so a different approver must set the page order."
+
+**Department Admins, National Admins, and Site Administrators:** you can place, move, and remove your own approved ads, the same as anyone else's. Each of these actions is recorded in the [audit log](./notifications-and-audit-log.md).
+
+- **Place:** your own approved ads are in the **Place Approved Ad** list. A note says: "You can place your own approved ads as an admin. Each one is recorded in the audit log." Pick your ad and press **Add**.
+- **Move or remove:** if your own ad is in the book, a note says: "You have your own ad in this book. As an admin you can move or remove it; each move, placement, and removal is recorded in the audit log." Use the up arrow, down arrow, or X as usual.
+- A move is recorded whenever you have your own ad in that book, even if the ad you moved is someone else's.
+- Placing, moving, or removing someone else's ad is not recorded.
+- The book must be **Open**, the same as for any other ad.
 
 ### Change the order of ads
 
