@@ -89,7 +89,7 @@ Legend: **C** create, **R** read, **U** update, **D** delete, **—** none, **ow
 | Print book | — | R if shared | R | R | R | R |
 | Payment | — | — | — | — | — | — | *(out of MVP)* |
 
-- **Own ad in a book (decided Dec 9, 2026, OPEN_QUESTIONS #23):** `departmentAdmin` and `nationalAdmin` may place, move (reorder), or remove their own approved ad in an open book, and each such action is written to `audits`. `siteAdmin` is included, because it has every power of `nationalAdmin`. An `adBookApprover` who is not an admin, and any other non-admin owner, still cannot place, move, or remove their own ad, and a non-admin who has an ad in a book still cannot reorder that book.
+- **Own ad in a book (decided Dec 9, 2026, OPEN_QUESTIONS #23):** `departmentAdmin` and `nationalAdmin` may place, move (reorder), or remove their own approved ad in an open book, and each such action is written to `audits`. `siteAdmin` is included, because it has every power of `nationalAdmin`. An `adBookApprover` who is not an admin, and any other non-admin owner, still cannot place, move, or remove their own ad, and a non-admin who has an ad in a book still cannot reorder that book. Built in PR #51 (merged Dec 29, 2026, `370c0ee`). An admin who owns any ad in a book writes a `moveAd` audit for every reorder of that book, even when the ad they move belongs to someone else; an admin who owns no ad in the book reorders it without an audit.
 
 ### Deferred: Ribbon Rack
 

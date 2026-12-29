@@ -37,7 +37,7 @@ Multi-user replacement for the ChatGPT **VAVS Service Tracker** sample. DoF memb
 
 - Organization label default: `Marine Corps League — Department of Florida` (editable only by admin — **inferred**; sample allowed free edit — **pushback:** free-edit org name on every client causes inconsistent exports; lock to department record).
 - Detachment selected from **data-driven** `detachments` collection (not hard-coded HTML).
-- Seed from R.U.D.Y.'s 51-detachment directory (`docs/research/`); #54 = Morris F Dixon Jr.; S/Sgt Ted Archambault = #819; single-source rows marked `needsVerification: true`. #1055 Lou Ehlers is not on the Florida list (decided Dec 9, 2026, OPEN_QUESTIONS #21).
+- Seed from R.U.D.Y.'s 51-detachment directory (`docs/research/`); #54 = Morris F Dixon Jr.; S/Sgt Ted Archambault = #819; single-source rows marked `needsVerification: true`. #1055 Lou Ehlers is not on the Florida list (decided Dec 9, 2026, OPEN_QUESTIONS #21; removed from the app seed in PR #51, merged Dec 29, 2026). A project that was already seeded keeps its old `detachments/dof-1055` document, because seeding only adds missing ids; if it is there, deactivate it in Admin > Detachments.
 
 ### FR-V-3 Activity worksheet fields
 
